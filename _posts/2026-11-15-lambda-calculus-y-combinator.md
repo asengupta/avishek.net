@@ -20,7 +20,7 @@ draft: false
 - [Delayed Evaluations vs. Infinity](#delayed-evaluations-vs-infinity)
 - [Interlude: Why does this not recurse infinitely?](#interlude-why-does-this-not-recurse-infinitely)
 - [Expansion: The Attack of the Parentheses](#expansion-the-attack-of-the-parentheses)
-- [A Tentative Stab](#a-tentative-stab)
+- [An Alternative Path: Refactoring the Total Function](#an-alternative-path-refactoring-the-total-function)
 - [References](#references)
 
 I have been revisiting **"The Little Schemer"** recently, and I keep continually getting reminded what a gem of a language Lisp is (any variant). Though I have arrived at Functional Programming through various angles, it was never a straight line; instead being a series of progressive dead ends, half-completed exercises, re-reading things from the start, applying some concepts over and over again in languages not originally meant to be functional, going over-zealous about it and burning myself...oh so many detours.
@@ -401,31 +401,31 @@ We can call this like:
 ```
 Note what we have done: the `sum-of-n-step-factory` knows nothing about recursion. All it gets is a `step-recur` lambda which it invokes when it needs to run the next step; from that angle, it contains only the program logic, not control flow logic. The **Y Combinator** knows nothing about the program logic, whether it be factorial, Fibonacci, or something completely different; all it knows is to take the program logic lambda, and convert it into a recursive lambda which fuses the program logic and control flow (in this case, recursion).
 
-## A Tentative Stab
+## An Alternative Path: Refactoring the Total Function
 
 For comparison, here is a second route to the same point, which starts from a more conventional refactoring instead of from an infinite loop.
 
-One of the first things we usually reach for, when attempting to hide implementation details from a function, is to have it simply call another function that has been passed in. This by itself, does not solve the problem, but it is a start. Accordingly, we pass in a lambda `foo` that `sum-of-n` calls instead of invoking itself for recursion. But let's take a smaller step: pass in a `foo` which is not used at all, and thus, is effectively an unused argument, like so:
+One of the first things we usually reach for, when attempting to hide implementation details from a function, is to have it simply call another function that has been passed in. This by itself, does not solve the problem, but it is a start. Accordingly, we pass in a lambda `next` that `sum-of-n` calls instead of invoking itself for recursion. But let's take a smaller step: pass in a `next` which is not used at all, and thus, is effectively an unused argument, like so:
 
 ```racket
-(define sum-of-n-taking-foo (λ(foo n)
+(define sum-of-n-taking-next (λ(next n)
                   (cond
                     ((zero? n) 0)
-                    (else (+ n (sum-of-n-taking-foo foo (sub1 n))))
+                    (else (+ n (sum-of-n-taking-next next (sub1 n))))
                     )
                    )
   )
 ```
 
-We can call this function like `(sum-of-n-taking-foo (λ() '()) 3)`, and this will still work. Any `foo` we pass in would be fine, because we have not even attempted to use it in any capacity (yet).
+We can call this function like `(sum-of-n-taking-next (λ() '()) 3)`, and this will still work. Any `next` we pass in would be fine, because we have not even attempted to use it in any capacity (yet).
 
-Let's try using `foo`, for recursion. For that we need to invoke `foo` as the recursive lambda instead of directly calling `sum-of-n-taking-foo`.
+Let's try using `next`, for recursion. For that we need to invoke `next` as the recursive lambda instead of directly calling `sum-of-n-taking-next`.
 
 ```racket
-(define sum-of-n-taking-foo-no-ref (λ(foo n)
+(define sum-of-n-taking-next-no-ref (λ(next n)
                   (cond
                     ((zero? n) 0)
-                    (else (+ n (foo foo (sub1 n))))
+                    (else (+ n (next next (sub1 n))))
                     )
                    )
   )
@@ -434,28 +434,161 @@ Let's try using `foo`, for recursion. For that we need to invoke `foo` as the re
 This makes sense, but we need to talk about how we invoke such a method:
 
 ```racket
-(sum-of-n-taking-foo-no-ref sum-of-n-taking-foo-no-ref 10)
+(sum-of-n-taking-next-no-ref sum-of-n-taking-next-no-ref 10)
 ```
 
-This should have the same desired effect because the `foo` that we are passing in, is the original lambda itself (in this case, `sum-of-n-taking-foo-no-ref`).
+This should have the same desired effect because the `next` that we are passing in, is the original lambda itself (in this case, `sum-of-n-taking-next-no-ref`).
 
 For compactness, let's put the body in a single line. This ends up being a lot more parentheses on a single line, but we will not need to parse all of the details on every line.
 
 ```racket
 (define sum-of-n-explicit-1
-    (λ(foo n) (cond ((zero? n) 0) (else (+ n (foo foo (sub1 n)))))))
+    (λ(next n) (cond ((zero? n) 0) (else (+ n (next next (sub1 n)))))))
 ```
 
 The next small refactoring: let's break up the outer lambda into two separate curried functions.
 
 ```racket
 (define sum-of-n-explicit-2
-(λ(foo) (λ(n) (cond ((zero? n) 0) (else (+ n ((foo foo) (sub1 n))))))))
+(λ(next) (λ(n) (cond ((zero? n) 0) (else (+ n ((next next) (sub1 n))))))))
 ```
 
-We can call this using `((sum-of-n-explicit-2 sum-of-n-explicit-2) 10)`. No real difference, it's just that the call is explicitly sequentialised.
+We can call this using `((sum-of-n-explicit-2 sum-of-n-explicit-2) 10)`. No real difference, it's just that the call is explicitly sequentialised. Remember that this is how we will continue to invoke the recursion: it's an important invariant in every step of the refactoring.
 
-Apart from calling its argument `foo` instead of `step`, this is the same function as `sum-of-n-curried` from [the simple path](#making-the-infinite-loop-do-something-useful). The two paths converge here, and the rest of the derivation proceeds exactly as described there.
+Apart from calling its argument `next` instead of `step`, this is the same function as `sum-of-n-curried` from [the simple path](#making-the-infinite-loop-do-something-useful).
+
+Let's break out `(next next)` into the parameterised `recur`, like we did earlier:
+
+```racket
+(define sum-nn-2 (λ(next)
+                   (λ(recur)
+                    (λ(n)
+                      (cond
+                        ((zero? n) 0)
+                        (else (+ n (recur (sub1 n))))
+                      )
+                    )
+                   )(λ(n) ((next next) n))
+                )
+  )
+```
+
+Keep in mind that we are still invoking the computation using `((sum-nn-2 sum-nn-2) 10)`.
+
+Next, we perform an explicit refactoring of pulling out the following into a `logique` variable:
+
+```racket
+  (λ(recur)
+    (λ(n)
+      (cond
+        ((zero? n) 0)
+        (else (+ n (recur (sub1 n))))
+      )
+    )
+   )
+```
+so that we get the following setup:
+
+```racket
+(define logique
+  (λ(recur)
+    (λ(n)
+      (cond
+        ((zero? n) 0)
+        (else (+ n (recur (sub1 n))))
+      )
+    )
+   )
+)
+
+(define sum-nn-3 (λ(next)
+                   (logique (λ(n) ((next next) n)))
+                )
+  )
+
+```
+
+This can be invoked the same way as before, i.e., `((sum-nn-3 sum-nn-3) 10)`. Note that it might be tempting to try `((sum-nn-3 logique) 10)`, but this will not work. For `n=1`, this works, but only by accident.
+
+```racket
+((logique (λ(n) ((logique logique) n))) 1)
+= (+ 1 ((λ(n) ((logique logique) n)) 0))
+= (+ 1 ((logique logique) 0))
+= (+ 1 0)
+= 1
+```
+
+But watch what happens for `n=2` and above.
+
+```racket
+((logique (λ(n) ((logique logique) n))) 2)
+= (+ 2 ((λ(n) ((logique logique) n)) 1))
+= (+ 2 ((logique logique) 1))
+= (+ 2 (+ 1 (logique 0))) ;; ERROR: `(logique 0)` is a function and not a number that can be added!
+```
+
+So, remember the invariant that the call is always invoked as `((sum-nn-3 sum-nn-3) 10)`. This is simply a consequence of how we started, and the refactorings preserve that invocation behaviour.
+
+Now, `sum-nn-3` uses the external definition of `logique`, so we can wrap `sum-nn-3` in another lambda which takes in this `logique` explicitly as an argument. Let's call this wrapping lambda `xxx` arbitrarily. I have explicitly left the name `sum-nn-3` as a `let` binding to reinforce that the way to invoke this form is `(((xxx logique) (xxx logique)) 10)`, since `sum-nn-3` is now `(xxx logique)`.
+
+```racket
+(define xxx (λ(logic)
+                (let ((sum-nn-3 (λ(next)
+                                  (logic (λ(n) ((next next) n)))
+                                )
+                     ))
+                 sum-nn-3
+                )
+            )
+)
+```
+
+The last step that we can perform is simply invoke `((xxx logique) (xxx logique))` directly inside `xxx`, so that the only unbound value remaining is `n`. Then we get the following:
+
+```racket
+(define xxx (λ(logic)
+                (let ((sum-nn-3 (λ(next)
+                                  (logic (λ(n) ((next next) n)))
+                                )
+                     ))
+                  (sum-nn-3 sum-nn-3)
+                )
+            )
+)
+```
+
+We can now rename `sum-nn-3` to something more generic, say, `step`, and write:
+
+```racket
+(define y-combinator (λ(logic)
+                (let ((step (λ(next)
+                                  (logic (λ(n) ((next next) n)))
+                                )
+                     ))
+                  (step step) ;; Trigger the construction of the function
+                )
+            )
+)
+```
+
+Inlining the definition of `step`, we get the familiar `Y-combinator`:
+
+```racket
+(define y-combinator (λ(logic)
+                ((λ(next) (logic (λ(n) ((next next) n))))
+                 (λ(next) (logic (λ(n) ((next next) n))))
+                )
+            )
+)
+```
+## Conclusion
+
+Note that we started from two different points:
+
+- Plain empty recursion, and we added the logic incrementally, then refactored
+- Full fledged recursive function with the logic, and we refactored out the useful parts.
+
+In both cases, we end up with the Y-Combinator.
 
 ## References
 
