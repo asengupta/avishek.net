@@ -21,6 +21,7 @@ draft: false
 - [Interlude: Why does this not recurse infinitely?](#interlude-why-does-this-not-recurse-infinitely)
 - [Expansion: The Attack of the Parentheses](#expansion-the-attack-of-the-parentheses)
 - [An Alternative Path: Refactoring the Total Function](#an-alternative-path-refactoring-the-total-function)
+- [Conclusion](#conclusion)
 - [References](#references)
 
 I have been revisiting **"The Little Schemer"** recently, and I keep continually getting reminded what a gem of a language Lisp is (any variant). Though I have arrived at Functional Programming through various angles, it was never a straight line; instead being a series of progressive dead ends, half-completed exercises, re-reading things from the start, applying some concepts over and over again in languages not originally meant to be functional, going over-zealous about it and burning myself...oh so many detours.
