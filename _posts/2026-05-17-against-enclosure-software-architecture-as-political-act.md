@@ -37,21 +37,52 @@ published: true
 
 ## The Chain: Plugin Architecture → Platform → Enclosure
 
-I've built a fair number of systems around plugin architectures, and I built them because they seemed like the obvious answer to extensibility. You define a host, you define a contract, and anyone who follows the contract can extend the system. It's clean and modular, and it feels like the right shape for software that's supposed to grow.
+I've built a fair number of systems around plugin architectures, and my team and I built them because they seemed like the obvious answer to extensibility. You define a host, you define a contract, and anyone who follows the contract can extend the system. It's clean and modular, and it feels like the right shape for software that's supposed to grow.
 
-What took me longer to notice is that this shape has consequences outside the code. A plugin architecture tends to turn into a platform, and platforms are the things that get enclosed.
+My stance has shifted somewhat, and it has not been an obvious or inevitable shift. The shape of such a solution has consequences outside the code. What starts off as a good idea, tends to get turned into a platform, especially in an organisation; platforms are the things that get enclosed.
 
-"Enclosure" comes from English history. Between roughly the sixteenth and eighteenth centuries, land that had been held in common (used by everyone, owned by nobody) was fenced off, privatised, and rented out. People who had farmed it for free became tenants paying to keep doing the same thing. The recipe is simple: take something shared, put a boundary around it, and charge people to cross. In software the thing being fenced isn't land, it's capability: being able to extend a system, interoperate with it, wire it up to other tools. What gets fenced is the interface, the ecosystem, the protocol, and whoever controls the contract gets to put up the fence. Aaron Swartz, in the *Guerilla Open Access Manifesto*, didn't bother with polite language for this kind of thing: he called it theft, not of anyone's private property, but of something that had belonged to everybody.
+"Enclosure" comes from English history. Between the sixteenth and eighteenth century, land that had been held in common (used by everyone, owned by nobody) was fenced off, privatised, and rented out. People who had farmed it for free, became tenants paying to continue doing the same thing. The idea is simple, if a little nefarious: take something shared, put a boundary around it, and charge people to cross. In software the thing being fenced isn't land, it's capability: being able to extend a system, interoperate with it, wire it up to other tools. What gets fenced is the interface and / or the protocol, the extension ecosystem. Whoever controls the contract gets to put up the fence. Aaron Swartz, in the *Guerilla Open Access Manifesto*, didn't bother with polite language for this kind of thing: he called it theft, not of anyone's private property, but of something that had belonged to everybody.
 
-Here's how it plays out. A plugin host handles discovery (how extensions get found), lifecycle (how they're loaded and unloaded), interface (how they talk to the host), and composition (what gets called when). All four live under one contract, and the host owns it. So the host becomes indispensable, not because it does anything clever, but because it's the only thing that speaks the contract. Extensions can't talk to each other without it, users can't combine things without it, and everything the system can do goes through it.
+This is how it works. A plugin host handles the following things:
+
+- Runtime (where the host runs, where the extensions run)
+- Discovery (how extensions get found)
+- Lifecycle (how they're loaded and unloaded)
+- Interface (how they talk to the host, and with each other)
+- Composition (how extensions get wired together).
+
+The host controls all five. **So the host becomes indispensable, not because it does anything clever, but because it's the only thing that speaks the contract.** Extensions can't talk to each other without it, users can't combine things without it, and everything the system can do goes through it.
 
 That's a platform. Platforms make attractive targets because everything valuable is in one place: the contract, the ecosystem, the users. A company can fence off a platform in a way it can't fence off a bunch of independent tools. The plugin contract turns into IP, the ecosystem gets locked in, the host becomes a toll booth, and the plugin authors end up as tenants.
 
+Of a more problematic nature is how premature constraints bottleneck the evolution of the platform or limit the structure of its plugins. While structure by itself is not a bad thing, many things get turned into platforms prematurely to monetise it. This ends up requiring callisthenics to map some functionality onto the existing platform (not always), but it does end up adding more technical bureaucracy than might otherwise be needed.
+
 Nobody has to be acting in bad faith for this to happen. The architecture creates the incentive, and the incentive does the rest.
 
-So what's the opposite of a platform, architecturally? That's what I've been trying to work out.
+## On the futility of platforms in the age of Gen AI
+
+Development platforms are all the rage now, as developers and builders race to build these so-called "software factories". This is a social phenomenon: everyone is building their own things using AI. Usually they are building wiring on top of it. Building wiring and orchestration, exhibit some of the following properties:
+
+- They are over-burdened with a whole bunch of infrastructure concerns, like security, messaging, interoperability, delivery semantics, integrations.
+Think for a moment how diverse these concerns can be in terms of options.
+
+- Security protocols and integrations: OAuth, AD, local sandboxes, containers, serverless, etc. These aren't of course mutually exclusive, but in any given operating environment, there will be a different mix of these, including some that the orchestration builder will not have thought of.
+- Messaging: HTTPS, gPRC, SOAP, file transfers, message queues, oh my...
+- Delivery semantics: At most once, at least once, etc., not to mention how downstream systems need to deal with idempotency, etc.
+
+I merely outlined three brief points; obviously there are tons of cross-functional requirements which come into the picture when building platforms, not to mention data architecture, historical data migration, etc. especially when building domain-specific platforms.
+
+Alright let's say you are able to build such a thing in your chosen environment. Assume that you are successful and building a large ecosystem of all possible integrations. Writing all this was the easy part. Maintaining it, evolving it, keeping backward compatibility are the long tail. Do you, the aspiring tool maintainer, have the time and werewithal to do all these? Do you have the capacity to maintain and foster a self-sustaining community which can take this forward?
+
+My wager is that, in the vast majority cases, the answer is NO.
+- Simple enough to replicate (in most situations) using AI
+- Different across different environments (from shell scripts to Airflow, to much more complicated orchestration mechanisms, and everything in between)
+
+The orchestration is not the differentiator. No one is going to remember your orchestration framework in a few months' time. So, build the core components that are durable and do not change much, wrap them in nice CLIs, and leave orchestration to people who will be working on deploying that stuff. Generic platforms, especially ones around development workflows, are a dead-end. People can - and will - ignore whatever you build at anything beyond an "acceptable" level of friction. So, build the components that are solid, and get out of the way. No one is queueing up for your platform.
 
 ---
+
+So what's the opposite of a platform, architecturally? That's what I've been trying to work out.
 
 ## What Plugin Architectures Actually Do
 
@@ -107,6 +138,19 @@ So the way out is: get generic parts, put them together yourself, and keep what 
 
 ---
 
+## Rants
+
+### On "Coding is Solved"
+
+I look at people who say "coding is solved", and I'm like "really?". I strongly separate the act of code generation from the code that is actually being generated (by a human or an LLM), and the fact is that there is still so much to learn and apply to what code is written. Your usual code will be likely still be a mess of mutations, shitty domain abstractions dressed up as SomeService, nonexistent technical abstractions which make adding features a tsunami of hard-to-understand diffs, etc. Coding is solved for people who wrote shitty code before, made no effort to upgrade their thinking, outsourced that stagnant state of affairs to AI code generation, and are still generating the same shitty code, except that it's ai who is doing it, and they don't know any better to correct its output. Bruh there's so many amazing ideas that can be applied to whatever you are building that you've not explored, and somehow LLM's generating your slop for you counts as "coding is solved"...lmao.
+
+### On "The profession has shifted""
+
+I look at people who say that AI coding means that the job has moved to architecture and reasoning about the system at higher levels, and I'm like "bruhhh... Like they are not mutually exclusive. Like, coding architects were already both reasoning about the system AND care about coding level details, so were you just typing monkeys before, and do you really think architects will not care about that stuff just because AI is doing it?" Of course they will still continue to care about the coding level details, but they are trying out ways to enforce those practices at scale through harnesses, deterministic gates, more expressive type systems, etc. So, saying that the job is now architecture and abstractions, is just coping, whereas people doing this shit, should be looking at least one level below and one level above anyway, LLM or no.
+
+### On "It's not worth studying Computer Science"
+
+I look at people saying "I'm so sad, it's not worth studying computer science and programming anymore." I'm like "bruh, have you tried understanding some of the underpinnings of all the software you write and reason about? Do you know how fucking amazingly mind-expanding all of it can be?" There's so much truth to the phrase "knowledge is power", and after digesting even a modicum of the ideas behind computer science makes you feel both humble and like fkn goddamn Gandalf; like someone handed you a massive bottomless secret toy chest full of amazing toys, and you never know what bloody amazing things you'll find if you put your hand in it. Personally, i love hoarding things in my mind, and end up applying them in surprising places. Who gives a fuck if an LLM can write code in a fraction of a time: YOU study, you get richer intellectually, and you come up with cool shit, and soon you'll be wondering why you were even feeling so disillusioned to begin with.
 ## The Composable Alternative: Unbundling the Platform
 
 If the problem is four concerns bundled under one owned contract, the fix is to put each of them somewhere nobody owns.
