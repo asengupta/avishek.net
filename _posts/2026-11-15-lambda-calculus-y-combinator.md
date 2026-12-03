@@ -591,6 +591,117 @@ Note that we started from two different points:
 
 In both cases, we end up with the Y-Combinator.
 
+## Y-Combinator with names
+
+For completeness, let's allow names, and see what an equivalent construction of the Y-Combinator looks like. Start with your usual `sum-of-n`:
+
+```racket
+(define sum-of-n
+    (λ(n)
+        (cond
+            ((zero? n) 0)
+            (else (+ n (sum-of-n (sub1 n))))
+        )
+    )
+)
+```
+We still want the same shape of our step function, so the first thing to do is pull out the `recur`, like we have already done:
+
+
+```racket
+(define sum-of-n
+    (λ(L)
+        (λ(n)
+            (cond
+                ((zero? n) 0)
+                (else (+ n ((L L) (sub1 n))))
+            )
+        )
+    )
+)
+```
+
+We invoke this by `((sum-of-n sum-of-n) 10)`. Now, since we can use names, let's define a function 'mk-recur', like so:
+
+```racket
+(define mk-recur
+    (λ(L)
+        (λ(n)
+            ((L L) n)
+        )
+    )
+)
+```
+
+So now, we might want to use this like so:
+
+```racket
+(define sum-of-n
+    (λ(recur)
+        (λ(n)
+            (cond
+                ((zero? n) 0)
+                (else (+ n (recur (sub1 n))))
+            )
+        )
+    )
+)
+
+((sum-of-n (mk-recur sum-of-n)) 1)
+```
+
+This won't work beyond `n=1`, though. The reason is that, in the original version, `(L L)` is built up in every recursion level, whereas in the `mk-recur` version, `(L L)` is built only once. For `n=1`, `recur` is `(L L)`, which is fine. But look at what is called for any level deeper than 1:
+
+- `n=1`:
+    - `recur=(λ(n) ((L L) n))`, the recursive call is `(+ 1 ((L L) 0)) = (+ 1 0) = 1`. This is fine.
+- `n=2`:
+    - `recur=(λ(n) ((L L) n))`, the recursive call is `(+ 2 ((L L) 1))`.
+    - `recur=L`, the recursive call is `(+ 1 (L 0))`. `(L 0)` is a function, so we get `(+ 1 <function>)`, which is an error.
+
+Basically, the shape of `recur` does not maintain the `(L L)` shape at every recursion level. In fact, there is no generalised recursion happening at all. To maintain the recursive shape of `recur`, we need to make sure that `mk-recur` keeps getting called at every recursion level, so that we can keep supplying the first argument of `L` every time. We can do it like so:
+
+
+```racket
+(define mk-recur
+    (λ(L)
+        (λ(n)
+            ((L (mk-recur L)) n)
+        )
+    )
+)
+```
+Now, for `n=2`, we get the following trace (I have shortened `sum-of-n` to `L` for readability):
+
+```racket
+    ((L (mk-recur L)) 2)
+  = ((L (λ(n) ((L (mk-recur L)) n))) 2)
+  = (+ 2 ((λ(n) ((L (mk-recur L)) n)) 1))
+  = (+ 2 ((L (mk-recur L)) 1))
+  = (+ 2 ((L (λ(n) ((L (mk-recur L)) n))) 1))
+  = (+ 2 (+ 1 ((λ(n) ((L (mk-recur L)) n) ) 0)))
+  = (+ 2 (+ 1 ((L (λ(n) ((L (mk-recur L)) n))) 0)))
+  = (+ 2 (+ 1 0))
+  = 3
+```
+The Y-Combinator then is just:
+
+```racket
+(define Y!
+    (λ(L)
+        (L (mk-recur L))
+    )
+)
+```
+which we can use like so:
+
+```racket
+((Y! sum-of-n) 10)
+```
+
+## Y-Combinator with names and mutation
+
+This is the least favourite part of Y-Combinators for me, because it involves mutation.
+
 ## References
 
 - [Y Combinator in Haskell](https://gist.github.com/lukechampine/a3956a840c603878fd9f)

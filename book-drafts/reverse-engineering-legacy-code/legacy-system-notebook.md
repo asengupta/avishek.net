@@ -30,8 +30,8 @@
   - Agents and Graphs
 - Breakdowns  
   - Test Harnesses  
-    - as safety net  
-    - as AI-interpretable documentation  
+    - as safety net for legacy 
+    - as AI-interpretable executable specifications  
     - AI test writing  
       - Engineering for code-under-test context  
       - Autonomous test failure diagnosis  
@@ -48,11 +48,25 @@
   - Looking forward: Traceability for new code in the third AI summer  
 - Verifiability: Externalising Deterministic Reasoning  
   - Formal Verification: The brutal truth  
-  - Type Systems  
+  - No one thing suffices
+      - Type Systems and Pre-/Post-Conditions
+        - Dafny
+        - Lean4
+      - Temporal Behaviour
+        - TLA+
+        - Quint
+      - Structural Constraints (Legacy and Modern)
+        - Alloy
   - Abstract Interpretation  
+        - Seahorn / Crab (LLVM)
   - Looking forward: Verifiability for new code in the third AI summer  
-- The Modernisation Loop  
+  - Queryability
+        - Good old SQL
+        - Datalog
+        - Graph query languages
+- The Modernisation Loop
   - AI proposes, Verifier disposes  
+  - Bridging legacy code, specs, and new code
 - Modernisation Strategy  
   - Pre-GenAI strategies  
     - Big Bang  
@@ -62,3 +76,8 @@
     - Flow slicing  
 - Data Modernisation  
   - TODO
+- Examples of Modernisation
+    - Struts J2EE transpiled from 4GL
+    - J2EE Portlets + COBOL (CICS + JCL)
+    - COBOL (IDMS)
+    - Verify code adheres to regulation documents and capture drift
