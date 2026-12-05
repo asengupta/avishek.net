@@ -131,7 +131,7 @@ fileignoreconfig:
 - filename: _posts/2023-01-05-vim-tmux-commands-galore.md
   checksum: e6c44dd802456aca4313c996be0c4d209f831d19960972788163c6585be0b984
 - filename: _posts/2026-11-25-continuations-racket.md
-  checksum: eeaf9f70e053942e3d255ca9896cf4fd69f5c70d7132e577a8252077890015dc
+  checksum: c0acb88eb2071d78ac4162fd8037d1ced4330a8ff12e5cbef43d54094a2516a8
 - filename: _posts/2026-05-17-against-enclosure-software-architecture-as-political-act.md
   checksum: 9fd20e47f05b5b280ef897137d08310f666a143f097b0b17eb503911be5b52c6
 

@@ -19,6 +19,8 @@ draft: false
 - [List operations using continuations](#list-operations-using-continuations)
 - [Nested list operations](#nested-list-operations)
 - [Computation Order](#computation-order)
+- [Interlude: Difference Lists](#interlude-difference-lists)
+- [Back to Computation Order](#back-to-computation-order)
 - [Why Continuations?](#why-continuations)
 
 # Introduction
@@ -234,12 +236,15 @@ When the outermost box is triggered, it "unlocks" the immediate box inside it by
 ╭─────────────▼── add-1-cc next· lhs = 1 ──────────────╮
 │             0 + 1 = 1                                │
 │             │ next(1)                                │
+│             │                                        │
 │  ╭──────────▼── add-2-cc next· lhs = 2 ───────────╮  │
 │  │          1 + 2 = 3                             │  │
 │  │          │ next(3)                             │  │
+│  │          │                                     │  │
 │  │  ╭───────▼── add-3-cc next· lhs = 3 ────────╮  │  │
 │  │  │       3 + 3 = 6                          │  │  │
 │  │  │       │ next(6)                          │  │  │
+│  │  │       │                                  │  │  │
 │  │  │  ╭────▼── λ(x) x · identity ──────────╮  │  │  │
 │  │  │  │    returns 6                       │  │  │  │
 │  │  │  ╰────────────────────────────────────╯  │  │  │
@@ -250,6 +255,7 @@ When the outermost box is triggered, it "unlocks" the immediate box inside it by
               ▼
               6
 ```
+{: .diagram}
 
 # Recursive construction of continuations, automated
 
@@ -533,7 +539,13 @@ Note its trace for `'(1 2 3)`:
 '(1 2 3)
 ```
 
-This works because `cons` prepends values to the front of the list. What if we wanted to reverse the list, without an extra accumulator variable?
+This works because `cons` prepends values to the front of the list.
+
+To make `double-cc` compute in forward order, we will need to build up its result by adding to the *end* of a list, cheaply. That needs a short detour into a data structure called a **difference list**.
+
+# Interlude: Difference Lists
+
+To motivate difference lists, consider reversing a list. What if we wanted to reverse the list without an extra accumulator variable?
 
 For reference, the extra accumulator version of `reverse-ls` goes like this:
 
@@ -634,7 +646,9 @@ This is its trace for `((same-order-dlist '(1 2 3)) '())`
 '(1 2 3)
 ```
 
-How does this apply to our CPS example? Let's break this down into two parts.
+# Back to Computation Order
+
+How do difference lists help us compute `double-cc` in forward order? Let's break this down into two parts.
 
 ## Appending a new computation
 Assume we already have a partially doubled difference list, like so:
@@ -847,6 +861,115 @@ $$
 
 The holes are entered from the outside in, so 1 is visited before 2; the combination allows the results (which are computed in forward order) to be appended in turn to the difference list. The base case materialises the difference list into a plain list and passes it to `f`.
 
+## Forward and backward, side by side
+
+Both `double-cc` and `double-forward-cc` have the same V shape: the left arm goes down into the recursion, and the right arm comes back up. The only design choice is which arm the work sits on. Here is `double-cc`, where all the work sits on the way back up, so the elements are doubled in reverse:
+
+```
+double-cc '(1 2 3) I
+
+ going down: wrap boxes                        coming up: boxes fire
+ (nothing computed yet)                        (read bottom to top)
+
+  '(1 2 3)                                              '(2 4 6)
+      ╲  wrap box for 1                     ×2, cons 2  ╱
+     '(2 3)                                        '(4 6)
+         ╲  wrap box for 2             ×2, cons 4  ╱
+         '(3)                                  '(6)
+             ╲  wrap box for 3    ×2, cons 6  ╱
+              '() ────── (next '()) ─────────▶
+```
+{: .diagram}
+
+And here is `double-forward-cc`, where the doubling has moved to the way down:
+
+```
+((double-forward-cc '(1 2 3) f) I)
+
+ going down: holes fire                        coming up: list materialises
+ (doubling happens here)                       (read bottom to top)
+
+  hole for 1: visit 1, ×2 → 2                           '(2 4 6)
+      ╲                                       cons 2  ╱
+     hole for 2: visit 2, ×2 → 4                   '(4 6)
+         ╲                               cons 4  ╱
+         hole for 3: visit 3, ×2 → 6           '(6)
+             ╲                       cons 6  ╱
+              base: (so-far '()) ───────────▶
+```
+{: .diagram}
+
+The `cons`es stay on the right arm in both, which is why both versions produce `'(2 4 6)`, even though one doubles 3, 2, 1 and the other doubles 1, 2, 3.
+
+The two arms of the V are really two separate sets of boxes within boxes, and the rule from earlier, that execution always proceeds from the outermost box first, applies to each set. Using the notation of the derivation above, with `I` standing for `so-far-nothing` (the empty difference list `(λ(t) t)`), the first set is the holes. The hole for 1 is the outermost, so the holes run forward. Note that what each hole passes on is a difference list, i.e., a function still waiting for its tail, not a plain list; nothing becomes an actual list until the base case supplies `'()`:
+
+```
+              I
+              │
+╭─────────────▼── hole for 1 ───────────────────────────────────────────╮
+│             so-far = I                                                │
+│             visit 1: 2 × 1 = 2                                        │
+│             │ next hole gets (append-dls I 2)                         │
+│             │                                                         │
+│  ╭──────────▼── hole for 2 ────────────────────────────────────────╮  │
+│  │          so-far = (append-dls I 2)                              │  │
+│  │          visit 2: 2 × 2 = 4                                     │  │
+│  │          │ next hole gets                                       │  │
+│  │          │ (append-dls (append-dls I 2) 4)                      │  │
+│  │          │                                                      │  │
+│  │  ╭───────▼── hole for 3 ─────────────────────────────────────╮  │  │
+│  │  │       so-far = (append-dls (append-dls I 2) 4)            │  │  │
+│  │  │       visit 3: 2 × 3 = 6                                  │  │  │
+│  │  │       │ base gets                                         │  │  │
+│  │  │       │ (append-dls (append-dls (append-dls I 2) 4) 6)    │  │  │
+│  │  │       │                                                   │  │  │
+│  │  │  ╭────▼── base ────────────────────────────────────────╮  │  │  │
+│  │  │  │    so-far =                                         │  │  │  │
+│  │  │  │    (append-dls (append-dls (append-dls I 2) 4) 6)   │  │  │  │
+│  │  │  │    still a λ, not a list:                           │  │  │  │
+│  │  │  │    (f (so-far '()))                                 │  │  │  │
+│  │  │  ╰─────────────────────────────────────────────────────╯  │  │  │
+│  │  ╰───────────────────────────────────────────────────────────╯  │  │
+│  ╰─────────────────────────────────────────────────────────────────╯  │
+╰───────────────────────────────────────────────────────────────────────╯
+              │
+              ▼
+              '(2 4 6), passed to f
+```
+{: .diagram}
+
+The base case triggers the second set: the cells of the difference list. Each `append-dls` wraps the difference list so far in a new cell, so the cell for the *last* element is the outermost, and the cells run backward:
+
+```
+              '()
+              │
+╭─────────────▼── cell for 6 ───────────────────────────────────────────╮
+│             (append-dls (append-dls (append-dls I 2) 4) 6)            │
+│             cons 6 '() = '(6)                                         │
+│             │ (append-dls (append-dls I 2) 4) gets '(6)               │
+│             │                                                         │
+│  ╭──────────▼── cell for 4 ────────────────────────────────────────╮  │
+│  │          (append-dls (append-dls I 2) 4)                        │  │
+│  │          cons 4 '(6) = '(4 6)                                   │  │
+│  │          │ (append-dls I 2) gets '(4 6)                         │  │
+│  │          │                                                      │  │
+│  │  ╭───────▼── cell for 2 ─────────────────────────────────────╮  │  │
+│  │  │       (append-dls I 2)                                    │  │  │
+│  │  │       cons 2 '(4 6) = '(2 4 6)                            │  │  │
+│  │  │       │ I gets '(2 4 6)                                   │  │  │
+│  │  │       │                                                   │  │  │
+│  │  │  ╭────▼── I · identity ────────────────────────────────╮  │  │  │
+│  │  │  │    returns '(2 4 6)                                 │  │  │  │
+│  │  │  ╰─────────────────────────────────────────────────────╯  │  │  │
+│  │  ╰───────────────────────────────────────────────────────────╯  │  │
+│  ╰─────────────────────────────────────────────────────────────────╯  │
+╰───────────────────────────────────────────────────────────────────────╯
+              │
+              ▼
+              '(2 4 6)
+```
+{: .diagram}
+
 # Why Continuations?
 
 Having built all of this up, it is fair to ask what we gain from writing code inside out. Here is what I find compelling about it.
@@ -880,3 +1003,4 @@ The `zero?` clause simply never calls `next`. None of the multiplications waitin
 **Computations can be built now and run later.** The chain `(add-1-cc (add-2-cc (add-3-cc (λ(x) x))))` is a complete computation, wired up and waiting for its starting value. Building a computation separately from running it is a recurring idea, from callbacks in asynchronous code (which are continuations by another name) to compilers which convert programs into CPS so that every jump in control flow is explicit.
 
 Racket keeps track of a continuation for every expression, even in code that never mentions one. `call/cc` (short for *call with current continuation*) hands you that hidden continuation as a function, and the boxes-within-boxes picture is a good one to have in mind when meeting it.
+
