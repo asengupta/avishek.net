@@ -1,7 +1,7 @@
 ---
 title: "Continuation Passing Style in Lisp"
 author: avishek
-usemathjax: false
+usemathjax: true
 mermaid: false
 tags: ["Continuations", "Lambda Calculus", "Lisp", "Racket"]
 draft: false
@@ -471,6 +471,372 @@ Compare `double-nested` and `double-nested-cc`:
 - In `double-nested-cc`, the head is processed, and its `next` operation is the processing of the tail. This implies that the two operations are strictly serial in nature. Also note that `next` is only called once processing of both `car ls` and `cdr ls` has finished.
 
 If it helps, think of the call on `car ls` as starting its own sub-computation: if it doesn't contain any lists itself, it proceeds like `double-cc`, and at the end calls the inner `cdr-dbl`-consuming boxes-within-boxes construction, which then triggers processing of the tail. Of course, if `car ls` itself contains lists, the `else` clause is again invoked recursively.
+
+# Computation Order
+
+Consider `double-cc` and its trace again.
+
+```racket
+(define double-cc
+  (λ(ls next)
+    (cond
+      ((null? ls) (next '()))
+      (else
+        (double-cc
+          (λ(remaining)
+            (next (cons (* 2 (car ls)) remaining))
+          )
+        )
+      )
+    )
+  )
+)
+```
+
+```racket
+        ((λ(rest-2)
+            ((λ(rest-1) (I (cons (* 2 1) rest-1)))
+                (cons (* 2 2) rest-2))
+        ) '(6))
+=       ((λ(rest-1) (I (cons (* 2 1) rest-1)))
+            '(4 6))
+=       (I (cons (* 2 1) '(4 6)))
+=       (I (cons 2 '(4 6)))
+=       (I '(2 4 6))
+=       '(2 4 6)
+```
+
+Notice the order of evaluation of the elements in the original list `'(1 2 3)`; it is reversed. Though put back together in the correct order, the evaluation is reversed, because that is the structure of the continuation stack that we built.
+
+This is not a given; we can build whatever recursion stack we like: it depends upon how we combine the results of the recursion. To illustrate a different way to reassemble items with the same recursion stack, let's say we want to build a contrived `same-order-ls`, which rebuilds a list exactly in the same order as it was, atom by atom.
+
+```racket
+(define same-order-ls
+  (λ(n)
+    (cond
+      ((null? ls) '())
+      (else (cons (car ls) (same-order-ls (sub1 (cdr ls)))))
+    )
+  )
+)
+```
+
+Note its trace for `'(1 2 3)`:
+
+```racket
+(same-order-ls '(1 2 3))
+(cons 1 (same-order-ls '(2 3)))
+(cons 1 (cons 2 (same-order-ls '(3))))
+(cons 1 (cons 2 (cons 3 (same-order-ls '())))) ;; Structure gets triggered here
+(cons 1 (cons 2 (cons 3 '())))
+'(1 2 3)
+```
+
+This works because `cons` appends values to the front of the list. What if we wanted tp reverse the list, without an accumulator?
+
+For reference, the accumulator version of `reverse-ls` goes like this:
+
+```racket
+(define reverse-ls
+  (λ(ls)
+    (letrec ((R
+               (λ(ls reversed)
+                 (cond
+                   ((null? ls) reversed)
+                   (else (R (cdr ls) (cons (car ls) reversed)))
+                 )
+               )
+               )) (R ls '())
+    )
+  )
+)
+```
+
+Without an accumulator, it's not straightforward, because we depend upon `cons` which prepends to a list only. What we'd like is a function which lets us append to a list. Of course, you can write an `append` function, but this gives us an opportunity to introduce a new data structure called a **difference list** which lets us append to the list in `O(1)`.
+
+The difference list with elements `1`, `2`, and `3` looks like:
+
+```racket
+(define a-list (λ(tail) (cons 1 (cons 2 (cons 3 tail)))))
+```
+
+It is not an immediately resolved list; rather it is always a function, until the last moment, when you need to get to the final list. Appending to `a-list` is just a wrapping function call. Let's see what happens when we append `4`:
+
+```racket
+(λ(tail2) (a-list (cons 4 tail2)))
+(λ(tail2) ((λ(tail) (cons 1 (cons 2 (cons 3 tail)))) (cons 4 tail2)))
+(λ(tail2) ((λ(tail) (cons 1 (cons 2 (cons 3 (cons 4 tail2)))))))
+```
+
+Using difference lists, we can write our list reversal function as below:
+
+```racket
+(define reverse-dlist
+  (λ(ls)
+    (cond
+      ((null? ls) (λ(x) x))
+      (else (λ(tail) ((reverse-dlist (cdr ls)) (cons (car ls) tail))))
+    )
+  )
+)
+```
+
+Let's see what happens for `((reverse-dlist '(1 2 3)) '())`:
+
+```racket
+((reverse-dlist '(1 2 3)) '())
+((λ(tail) ((reverse-dlist '(2 3)) (cons 1 tail))) '())
+((reverse-dlist '(2 3)) (cons 1 '()))
+((λ(tail) ((reverse-dlist '(3)) (cons 2 tail))) (cons 1 '()))
+((reverse-dlist '(3)) (cons 2 (cons 1 '())))
+((λ(tail) ((reverse-dlist '()) (cons 3 tail))) (cons 2 (cons 1 '())))
+((reverse-dlist '()) (cons 3 (cons 2 (cons 1 '()))))
+((λ(x) x) (cons 3 (cons 2 (cons 1 '()))))
+(cons 3 (cons 2 (cons 1 '())))
+'(3 2 1)
+```
+
+For comprehensiveness, here's the trace of the same-order build - the difference list version:
+
+```racket
+(define same-order-dlist
+  (λ(ls)
+    (cond
+      ((null? ls) (λ(x) x))
+      (else (λ(tail) (cons (car ls) ((same-order-ls (cdr ls)) tail))))
+    )
+  )
+)
+```
+
+This is its trace for `((same-order-ls '(1 2 3)) '())`
+
+```racket
+((same-order-ls '(1 2 3)) '())
+((λ(tail) (cons 1 ((same-order-ls '(2 3)) tail))) '())
+(cons 1 ((same-order-ls '(2 3)) '()))
+(cons 1 ((λ(tail) (cons 2 ((same-order-ls '(3)) tail))) '()))
+(cons 1 (cons 2 ((same-order-ls '(3)) '())))
+(cons 1 (cons 2 ((λ(tail) (cons 3 ((same-order-ls '()) tail))) '())))
+(cons 1 (cons 2 (cons 3 ((same-order-ls '()) '()))))
+(cons 1 (cons 2 (cons 3 ((λ(x) x) '()))))
+(cons 1 (cons 2 (cons 3 '())))
+'(1 2 3)
+```
+
+How does this apply to our CPS example? Let's break this down into two parts.
+
+## Appending a new computation
+Assume we already have a partially doubled difference list, like so:
+
+```racket
+(λ(tail) (cons ((* 2 1) (cons (*2 2) tail)))
+```
+
+Assume this is `so-far`. Then, to append `(* 2 3)` to `so-far`, we can write:
+
+```racket
+(λ(tail) (so-far (cons (* 2 3) tail)))
+```
+For simplicity, let's write the a generic function `append`:
+
+```racket
+(define append-dls
+  (λ(dls a)
+    (λ(tail) (dls (cons a tail)))
+  )
+)
+```
+## Building the recursion structure
+
+At any point in the recursion structure, we have `ls`. Assume this is non-empty; in that case, we want to build a structure like so:
+
+```racket
+(λ(so-far) (next???(append-dls so-far (* 2 (car ls))))) ;; (car ls) is the current element at the current recursion depth when building the continuation structure
+```
+
+What is `next???`? In the original reverse-order CPS computation example `next???` was `f`, but we cannot use that here. In that example, the outer box knew about `f` because that was the _preceding_ element, which came to it because the recursive build passed lambdas constructed from earlier elements to lambdas constructed from later elements. In this case, we are still traversing in order, but we need to nest all the _successive_ lambdas after the current element.
+Here is an example. Suppose we have `ls='(1 2 3)`.
+
+```racket
+(λ(so-far-nothing) (hole-1 (append-dls so-far-nothing (* 2 1))))
+
+```
+What is `hole-1`?
+
+```racket
+hole-1 = (λ(so-far-1) (hole-2 (append-dls so-far-1 (* 2 2))))
+
+```
+
+This is because, if you substitute `hole-1` with its full expression, you get:
+
+```racket
+(λ(so-far-nothing) ((λ(so-far-1) (hole-2 (append-dls so-far-1 (* 2 2))))
+                (append-dls so-far-nothing (* 2 1))))
+= (λ(so-far-nothing) (hole-2 
+                      (append-dls 
+                        (append-dls so-far-nothing (* 2 1))
+                        (* 2 2)))
+)
+```
+
+Right, so what is `hole-2`? Why, the same thing as `hole-1`, except for `3`.
+
+```racket
+hole-2 = (λ(so-far-2) (hole-3 (append-dls so-far-2 (* 2 3))))
+
+```
+
+Substituting this back, we get:
+
+```racket
+(λ(so-far-nothing) ((λ(so-far-2) (hole-3 (append-dls so-far-2 (* 2 3))))
+                      (append-dls 
+                        (append-dls so-far-nothing (* 2 1))
+                        (* 2 2)))
+)
+= (λ(so-far-nothing) (hole-3 (append-dls
+                              (append-dls 
+                                (append-dls so-far-nothing
+                                  (* 2 1))
+                                (* 2 2))
+                              (* 2 3)))
+)
+```
+
+Great, now, what is `hole-3`? Well, we want to terminate the recursive build here, because we reach the base case. Assume there is a function `f` which is just the identity function. Give it `so-far-3`.
+
+```racket
+hole-3 = (λ(so-far-3) so-far-3)
+```
+
+Substituting this back into our expression, we get:
+
+```racket
+(λ(so-far-nothing) ((λ(so-far-3) so-far-3)
+                            (append-dls
+                              (append-dls 
+                                (append-dls so-far-nothing
+                                  (* 2 1))
+                                (* 2 2))
+                              (* 2 3)))
+)
+= (λ(so-far-nothing) 
+  (append-dls
+    (append-dls 
+      (append-dls so-far-nothing
+        (* 2 1))
+      (* 2 2))
+    (* 2 3))
+)
+```
+If we run this structure with `so-far-nothing` as the empty difference list (which is just `(λ(t) t)`), we get:
+
+```racket
+(append-dls
+  (append-dls 
+    (append-dls (λ(t) t)
+      (* 2 1))
+    (* 2 2))
+  (* 2 3))
+= (append-dls
+  (append-dls 
+    (λ(t) (cons 2 t))
+    (* 2 2))
+  (* 2 3))
+= (append-dls
+    (λ(t) (cons 2 (cons 4 t)))
+  (* 2 3))
+= (λ(t) (cons 2 (cons 4 (cons 6 t))))
+```
+Coming back to the generalised pattern, the above structure that we just worked out by hand, can be built recursively, like so:
+
+```racket
+(define build
+  (λ(ls f))
+  ...
+  hole = (build (cdr ls) f)
+  (λ(so-far) (hole (append-dls so-far (* 2 (car ls))))) ;; (car ls) is the current element at the current recursion depth when building the continuation structure
+)
+```
+Fleshing this out to include the base case for the recursive build, we can rewrite the CPS style of `double-cc` with computation happening in the forward order:
+
+```racket
+(define double-forward-cc
+  (λ(ls f)
+    (cond
+      ((null? ls) (λ(so-far) (f (so-far '()))))
+      (else
+        (let ((hole (double-forward-cc (cdr ls) f)
+             ))
+          (λ(so-far)
+            (printf "Computing...~a\n" (car ls))
+            (hole
+              (λ(tail)
+                (so-far (cons (* 2 (car ls)) tail))
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+)
+```
+
+We can run this using:
+
+```racket
+((double-forward-cc '(1 2) (lambda(x) x)) (lambda(tail) tail))
+```
+The trace for the input of `'(1)` looks like the following, written using lambda calculus notation:
+
+Assuming $$s_1 = I$$, where `I` is $$\lambda x.x$$, we can write $$hole_1$$ to be:
+
+$$
+\begin{aligned}
+\text{hole}_1 = (D\ \texttt{'()}) &= \lambda s_0.\,(f\ (s_0\ \texttt{'()}))
+\end{aligned}
+$$
+
+Substituting this in `((double-forward-cc '(1) (λ(x) x)) (λ(t) t))` gives us the following trace:
+
+$$
+\begin{aligned}
+\quad &\big(\{\lambda s_0.\,(f\ (s_0\ \texttt{'()}))\}\ \{\lambda t_1.\,(\texttt{cons}\ 2\ t_1)\}\big) \\
+&\big(f\ [(\lambda t_1.\,(\texttt{cons}\ 2\ t_1))\ \texttt{'()}]\big) \\
+&(f\ \texttt{'(2)})
+\end{aligned}
+$$
+
+For the input `'(1 2)`, there are now two holes to build before anything runs. Writing $$D$$ for `double-forward-cc` with $$f$$ fixed:
+
+$$
+\begin{aligned}
+\text{hole}_2 = (D\ \texttt{'()}) &= \lambda s_0.\,(f\ (s_0\ \texttt{'()})) \\
+\text{hole}_1 = (D\ \texttt{'(2)}) &= \lambda s_1.\,(\text{hole}_2\ \{\lambda t_2.\,(s_1\ (\texttt{cons}\ 4\ t_2))\}) \\
+(D\ \texttt{'(1 2)}) &= \lambda s_2.\,(\text{hole}_1\ \{\lambda t_1.\,(s_2\ (\texttt{cons}\ 2\ t_1))\})
+\end{aligned}
+$$
+
+Applying this to $$I$$ (the `(lambda(tail) tail)`) gives us the following trace:
+
+$$
+\begin{aligned}
+\quad &\big((D\ \texttt{'(1 2)})\ I\big) \\
+&\big(\text{hole}_1\ \{\lambda t_1.\,(I\ (\texttt{cons}\ 2\ t_1))\}\big) && \text{prints "Computing...1"} \\
+&\big(\text{hole}_2\ \{\lambda t_2.\,(\{\lambda t_1.\,(I\ (\texttt{cons}\ 2\ t_1))\}\ (\texttt{cons}\ 4\ t_2))\}\big) && \text{prints "Computing...2"} \\
+&\big(f\ [\{\lambda t_2.\,(\{\lambda t_1.\,(I\ (\texttt{cons}\ 2\ t_1))\}\ (\texttt{cons}\ 4\ t_2))\}\ \texttt{'()}]\big) \\
+&\big(f\ [\{\lambda t_1.\,(I\ (\texttt{cons}\ 2\ t_1))\}\ (\texttt{cons}\ 4\ \texttt{'()})]\big) \\
+&\big(f\ [\{\lambda t_1.\,(I\ (\texttt{cons}\ 2\ t_1))\}\ \texttt{'(4)}]\big) \\
+&\big(f\ (I\ (\texttt{cons}\ 2\ \texttt{'(4)}))\big) \\
+&(f\ \texttt{'(2 4)}) \\
+&\texttt{'(2 4)}
+\end{aligned}
+$$
+
+The holes are entered from the outside in, so 1 is visited before 2; the combination allows the results (which are computed in forward order) to be appended in turn to the difference list. The base case materialises the difference list into a plain list and passes it to `f`.
 
 # Why Continuations?
 
