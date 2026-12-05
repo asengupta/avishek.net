@@ -326,7 +326,7 @@ Every call to `sum-n-cc` with a value `n` wraps the current `next` lambda into a
 
 **Recognise that the unnamed lambda in `sum-n-cc` is the same as the innermost lambda in `add-n-cc`.** In the manual recursion example, the values for `lhs` and `next` came from the wiring we did by hand; here, they are both wired in by the parameters of the recursive function, `n` and `next`.
 
-Keep in mind that the actual recursive function `sum-n-cc` is simply there for the construction of the nested lambdas. Only the lambdas are the boxes within boxes; **the recursive function is just the builder of the nested boxes**.
+Keep in mind that the actual recursive function `sum-n-cc` is simply there for the construction of the nested lambdas. Only the lambdas are the boxes within boxes; **the recursive function is just the builder of the nested boxes**. The other important thing to note is that **the constructor function is recursive and uses return values of function calls itself; it is the final execution structure that does not return its results**.
 
 # List operations using continuations
 
@@ -484,8 +484,8 @@ Consider `double-cc` and its trace again.
       ((null? ls) (next '()))
       (else
         (double-cc (cdr ls)
-          (λ(remaining)
-            (next (cons (* 2 (car ls)) remaining))
+          (λ(rest)
+            (next (cons (* 2 (car ls)) rest))
           )
         )
       )
@@ -533,9 +533,9 @@ Note its trace for `'(1 2 3)`:
 '(1 2 3)
 ```
 
-This works because `cons` prepends values to the front of the list. What if we wanted to reverse the list, without an accumulator?
+This works because `cons` prepends values to the front of the list. What if we wanted to reverse the list, without an extra accumulator variable?
 
-For reference, the accumulator version of `reverse-ls` goes like this:
+For reference, the extra accumulator version of `reverse-ls` goes like this:
 
 ```racket
 (define reverse-ls
@@ -568,6 +568,15 @@ It is not an immediately resolved list; rather it is always a function, until th
 (λ(tail2) ((λ(tail) (cons 1 (cons 2 (cons 3 tail)))) (cons 4 tail2)))
 (λ(tail2) (cons 1 (cons 2 (cons 3 (cons 4 tail2)))))
 ```
+For simplicity, let's write a generic function `append-dls`:
+
+```racket
+(define append-dls
+  (λ(dls a)
+    (λ(tail) (dls (cons a tail)))
+  )
+)
+```
 
 Using difference lists, we can write our list reversal function as below:
 
@@ -576,7 +585,7 @@ Using difference lists, we can write our list reversal function as below:
   (λ(ls)
     (cond
       ((null? ls) (λ(x) x))
-      (else (λ(tail) ((reverse-dlist (cdr ls)) (cons (car ls) tail))))
+      (else (append-dls (reverse-dlist (cdr ls)) (car ls)))
     )
   )
 )
@@ -639,15 +648,7 @@ Assume this is `so-far`. Then, to append `(* 2 3)` to `so-far`, we can write:
 ```racket
 (λ(tail) (so-far (cons (* 2 3) tail)))
 ```
-For simplicity, let's write a generic function `append-dls`:
 
-```racket
-(define append-dls
-  (λ(dls a)
-    (λ(tail) (dls (cons a tail)))
-  )
-)
-```
 ## Building the recursion structure
 
 At any point in the recursion structure, we have `ls`. Assume this is non-empty; in that case, we want to build a structure like so:
@@ -656,7 +657,7 @@ At any point in the recursion structure, we have `ls`. Assume this is non-empty;
 (λ(so-far) (next???(append-dls so-far (* 2 (car ls))))) ;; (car ls) is the current element at the current recursion depth when building the continuation structure
 ```
 
-What is `next???`? In the original reverse-order CPS computation example `next???` was `f`, but we cannot use that here. In that example, the outer box knew about `f` because that was the _preceding_ element, which came to it because the recursive build passed lambdas constructed from earlier elements to lambdas constructed from later elements. In this case, we are still traversing in order, but we need to nest all the _successive_ lambdas after the current element.
+What is `next???`? In the original reverse-order CPS computation example `next` was the function passed in at every level of the constructor function, but we cannot use that here. In that example, the outer box knew about `next` because that was the lambda constructed from the _preceding_ element, which came to it because the recursive build passed lambdas constructed from earlier elements to lambdas constructed from later elements. In this case, we are still traversing in order, but we need to nest all the _successive_ lambdas after the current element.
 Here is an example. Suppose we have `ls='(1 2 3)`.
 
 ```racket
@@ -706,7 +707,7 @@ Substituting this back, we get:
 )
 ```
 
-Great, now, what is `hole-3`? Well, we want to terminate the recursive build here, because we reach the base case. Assume there is a function `f` which is just the identity function. Give it `so-far-3`.
+Great, now, what is `hole-3`? Well, we want to terminate the recursive build here, because we reach the base case. Assume that `hole-3` is just the identity function. Give it `so-far-3`.
 
 ```racket
 hole-3 = (λ(so-far-3) so-far-3)
@@ -755,13 +756,14 @@ Coming back to the generalised pattern, the above structure that we just worked 
 
 ```racket
 (define build
-  (λ(ls f))
+  (λ(ls f)
   ...
   hole = (build (cdr ls) f)
   (λ(so-far) (hole (append-dls so-far (* 2 (car ls))))) ;; (car ls) is the current element at the current recursion depth when building the continuation structure
+  )
 )
 ```
-Fleshing this out to include the base case for the recursive build, we can rewrite the CPS style of `double-cc` with computation happening in the forward order:
+Fleshing this out to include the base case for the recursive build (where we add some minor additions to convert the difference list into a normal list, and then call `f`), we can rewrite the CPS style of `double-cc` with computation happening in the forward order:
 
 ```racket
 (define append-dls
@@ -793,7 +795,7 @@ Fleshing this out to include the base case for the recursive build, we can rewri
 We can run this using:
 
 ```racket
-((double-forward-cc '(1 2) (lambda(x) x)) (lambda(tail) tail))
+((double-forward-cc '(1 2) (λ(x) x)) (λ(tail) tail))
 ```
 The trace for the input of `'(1)` looks like the following, written using lambda calculus notation. Write $$D$$ for `double-forward-cc` with $$f$$ fixed, and $$I$$ for the identity $$\lambda x.x$$. Building the structure for `'(1)` gives one hole, which is the base case:
 
@@ -827,7 +829,7 @@ $$
 \end{aligned}
 $$
 
-Applying this to $$I$$ (the `(lambda(tail) tail)`) gives us the following trace:
+Applying this to $$I$$ (the `(λ(tail) tail)`) gives us the following trace:
 
 $$
 \begin{aligned}
