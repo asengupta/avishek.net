@@ -21,5 +21,5 @@ draft: false
         - What is the box here? (It's the function, but it's not wrapping a value in the conventional sense)
         - What is the value being "encapsulated"? (HINT: It's the output of the state transformer)
         - Both sides run state transformers
-        - Aside: how is it different from monadic operator application? (HINT: operators combine LHS and RHS, here LHS + RHS run their own operations, with LHS feeding into RHS)
+        - Aside: how is it different from Maybe arithmetic operator application? (HINT: operators combine LHS and RHS, here LHS + RHS run their own operations, with LHS feeding into RHS)
         - Right hand side state transformer is dynamically determined
