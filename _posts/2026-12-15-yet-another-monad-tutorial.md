@@ -12,6 +12,14 @@ _Well, here goes nothing. We will be using Racket / Scheme for these examples._
 For our work, we will not be using any type system, preferring to work with `cons`, `car`, and `cdr`. There are a few caveats to this article. I will not lay out all the "laws" explicitly; I will mention them in passing if they fall out of the current narrative. The reason is that I want the intuition to emerge from applying these design patterns, and learning the laws themselves leads to a very mechanical interpretation which is not useful, and doesn't help retention of the idea.
 I have internalised a couple of "mnemonics" that help me understand and retain the unifying ideas without drowning in multiple concepts. I lay those out unapologetically, in the hopes that those help with transferring the intuition that I feel is the point of this article; where applicable, I have inserted asides to note where these mnemonics do not exactly apply.
 
+Aside on setup: We will only be using very basic Lisp for this, and will not bother about strong typing (which is of course an important and useful aspect of the whole thing, but I prefer to communicate the intuition, rather than the formal verbiage to start with).
+
+Racket provides all the functions that we will use, with the exception of `atom?`, which we can define as below:
+
+```racket
+(define atom? (λ(x) (and (not (pair? x)) (not (null? x)))))
+```
+
 # Boxes
 
 The term "box" is a good starting point, though as we shall see, it can be a somewhat loose metaphor when we look at a more advanced monad construction like the State monad, but for our purposes, calling it a box will suffice. At some point, we will redefine what it means to be a box. Intuitively, the box mentally represents a static data structure, like a tuple, list, etc., but that will not always be the case; for now, the intuitive meaning will suffice.
@@ -25,7 +33,7 @@ These boxes all share a common characteristic: they don't really care about the 
 (define nothing 'nothing)
 ```
 
-Conceptually, this is a box which either holds a concrete value or `Nothing`. We can always check if it holds a concrete value or not using `(if (not (atom? m)) ...)`
+Conceptually, this is a box which either holds a concrete value or `nothing`. We can always check if it holds a concrete value or not using `(if (not (atom? m)) ...)`
 
 - **Either**: A tuple that either contains a non-error result, or an error value. You can write it as:
 
@@ -34,9 +42,10 @@ Conceptually, this is a box which either holds a concrete value or `Nothing`. We
 (define error (λ(err) (cons 'error err)))
 ```
 
+Note that we override Racket's built-in `error` for this, but it should not be a problem for this exercise.
 Conceptually, this is a box which either holds a result or an error value. We can always check if it's a valid result or an error with `(if (eq? (car m) 'result))` and  `(if (eq? (car m) 'error) ...)`.
 
-We will ignore terminology, and start with a simple premise: we wish to execute functions in a fixed straightline sequence. Consider a simple function `area`, which takes in three arguments and multiplies them.
+We will ignore terminology, and start with a simple premise: we wish to execute functions in a fixed straightline sequence. Consider a simple function `area`, which takes in three arguments, an operator and two numbers, and applies the operator to the numbers (in this case, we will use `multiply` for our `operator`).
 
 ```racket
 (define multiply (curry *))
@@ -51,13 +60,13 @@ We will ignore terminology, and start with a simple premise: we wish to execute 
 )
 ```
 We would call it like `(((area multiply) 2) 3)`.
-Note the function of the signature:
+Note the signature of the function:
 
-```racket
+```haskell
 area::(a -> a -> a) -> a -> a -> a
 ```
 
-We'd like to write `area-measure` to only return areas for positive numbers, while also explicitly specifying `multiply` as the operator. That is, we want to call:
+We'd like to write `area-measure` to only return areas for non-negative numbers, while also explicitly specifying `multiply` as the operator. We will first define the helper `measurement` to make sure that only non-negative values get through. Negative values yield `nothing`.
 
 ```racket
 (define measurement
@@ -65,13 +74,9 @@ We'd like to write `area-measure` to only return areas for positive numbers, whi
         (if (< l 0) nothing (just l))
     )
 )
-
-(define nothing `nothing)
-(define just (λ(x) (cons 'just x)))
 ```
 
-
-The above could be written as:
+Now we can attempt to write an initial version of `area-measure`. This has checks at every stage to make sure that the argument just passed in is not `nothing`.
 
 ```racket
 (define area-measure
@@ -91,14 +96,15 @@ The above could be written as:
 )
 ```
 
-Note the signature of the above function, it is the same as the original signature, except that everything is wrapped in `Just`.
+Note the signature of the above function, it is the same as the original signature, except that everything is wrapped in `Maybe`.
 
-```racket
+```haskell
 area-measure::Maybe (a -> a -> a) -> Maybe a -> Maybe a -> Maybe a
 ```
+
 Even in this verbose version, there is a problem. Calling `(((area-measure (just multiply)) (measurement 5)) (measurement 10))` works, but returning `nothing` at any stage, causes computation to attempt to continue to treat `nothing` as a function, which, of course, causes program failure. Thus, something like `(((area-measure (just multiply)) (measurement (- 5))) (measurement 10))` results in failure.
 
-But writing this out is extremely bothersome. Let's write a helper function, called `apply`:
+But writing this out is extremely bothersome. Let's write a helper function, called `apply` (note that Racket has a built-in `apply`, so we are overriding it, but that should not be a problem for the purposes of this exercise):
 
 ```racket
 (define apply
@@ -122,7 +128,7 @@ Note the similarity of the pattern above to the plain multiplication, where `app
 ((multiply 2) 3)
 ```
 
-If we wanted to calculated volumes, i.e., multiplying three numbers, we could write:
+If we wanted to calculate volumes, i.e., multiplying three numbers, we could write:
 
 ```racket
 (apply (apply (just multiply) (apply (apply (just multiply) (measurement 2)) (measurement 3))) (measurement 4))
@@ -247,7 +253,7 @@ This implies that:
 More generally, let's call the boxing operation `unit` in general, then the above rule becomes:
 
 ```racket
-((fmap f) m) = ((apply (unit f) m)
+((fmap f) m) = (apply (unit f) m)
 ```
 
 ```haskell
