@@ -297,6 +297,67 @@ bind::f a -> (a -> f b) -> f b
 
 ```
 
+## Detours through some mental models
+
+**Monads are just applicatives whose mapping functions return wrapped values directly**; `bind` doesn't wrap the result itself.
+This is somewhat correct, except that the canonical form of monadic composition does not take in a boxed function; it takes the raw function itself. You can still use a boxed function, though, and there are two ways to write the monad, depending upon how much of the internal plumbing you wish to expose.
+
+Take the following example of adding two boxed numbers:
+
+```racket
+(define maybe-bind              ; boxed function, boxed argument, no rewrap
+  (λ(boxed-fn)
+    (λ(boxed-arg)
+      (if (or (atom? boxed-fn) (atom? boxed-arg))
+          nothing
+          ((cdr boxed-fn) (cdr boxed-arg))))))
+
+(define maybe-add-1               ; every stage boxed, so every step has the same shape
+  (just (λ(x) (just (λ(y) (just (+ x y)))))))
+
+((maybe-bind ((maybe-bind maybe-add-1) (just 3))) (just 4))   ; '(just . 7)
+```
+
+Here `maybe-bind` is laid bare; the `maybe-add-1` function starts out as a box, and every time a `maybe-bind` is fulfilled, a new boxed function (partially applied) is returned. Ignoring all the type-related atrocities, this exhibits all the strength of a monad.
+Another way to express the same idea is to write a wrapper which abstracts away the plumbing, like so:
+
+```racket
+(define bindm
+  (λ(m f)
+    (if (atom? m) nothing (f (cdr m)))))
+
+(define maybe-add-2
+  (λ(mx my)
+    (bindm mx 
+      (λ(x)
+        (bindm my
+          (λ(y)
+            (just (+ x y))
+          )
+        )
+      )
+    )
+  )
+)
+
+(maybe-add-2 (just 3) (just 4))   ; '(just . 7)
+```
+
+The first one is more composable if you use `maybe-bind` to compose everything, since you can bind partially curried versions of `maybe-add-1` (everything returns a box, whether it contains a function or a concrete value). The convention in Haskell, however, is the second version. Both versions are useful examples (I hope) of different ways of expressing the same monad.
+
+Note that the type signatures of the two `bind` functions are almost exactly the same, save the argument ordering, and the boxed/unboxed function.
+
+```haskell
+maybeBind::f (a -> f b) -> f a -> f b
+bindm::f a -> (a -> f b) -> f b
+```
+
+The first one is also the closest to an applicative in shape; the idea being that you put whatever you want in the boxes; as long as the left side is a box with a curried function which always returns a box, you should be fine. The order of currying of `maybe-bind` is just to demonstrate its closeness to the applicative style; you can reverse it without any issues.
+
+The second form is more restrictive in terms of what is on the left and right side, but is syntactically cleaner, since you don't need to box functions. It is also the standard way of doing monads in Haskell. Again, the order of `bindm` is a syntactic decision in Haskell, not fundamental.
+
+## Notes
+
 - Ordering of `>>=` and `<*>`, and their inverted `=<<` and `<**>` counterparts
 - Making the next step run / not run depending upon the result of the previous step: Monads
 - Maybe monad
