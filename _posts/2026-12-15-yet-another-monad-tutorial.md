@@ -10,7 +10,7 @@ draft: false
 _Well, here goes nothing. We will be using Racket / Scheme for these examples._
 
 For our work, we will not be using any type system, preferring to work with `cons`, `car`, and `cdr`. There are a few caveats to this article. I will not lay out all the "laws" explicitly; I will mention them in passing if they fall out of the current narrative. The reason is that I want the intuition to emerge from applying these design patterns, and learning the laws themselves leads to a very mechanical interpretation which is not useful, and doesn't help retention of the idea.
-I have internalised a couple of "mnemonics" that help me understand and retain the unifying ideas without drowning in multiple concepts. I lay those out unapogetically, in the hopes that those help with transferring the intuition that I feel is the point of this article; where applicable, I have inserted asides to note where these mnemonics do not exactly apply.
+I have internalised a couple of "mnemonics" that help me understand and retain the unifying ideas without drowning in multiple concepts. I lay those out unapologetically, in the hopes that those help with transferring the intuition that I feel is the point of this article; where applicable, I have inserted asides to note where these mnemonics do not exactly apply.
 
 # Boxes
 
@@ -25,7 +25,7 @@ These boxes all share a common characteristic: they don't really care about the 
 (define nothing 'nothing)
 ```
 
-Conceptually, this is a box which either holds a concrete value or `Nothing`. We can always check if it holds a concrete value or not using `(if (not (atom?) m) ...)`
+Conceptually, this is a box which either holds a concrete value or `Nothing`. We can always check if it holds a concrete value or not using `(if (not (atom? m)) ...)`
 
 - **Either**: A tuple that either contains a non-error result, or an error value. You can write it as:
 
@@ -57,7 +57,7 @@ Note the function of the signature:
 area::(a -> a -> a) -> a -> a -> a
 ```
 
-We'd like to write `area-measure` to only return volumes for positive numbers, while also explicitly specifying `multiply` as the operator. That is, we want to call:
+We'd like to write `area-measure` to only return areas for positive numbers, while also explicitly specifying `multiply` as the operator. That is, we want to call:
 
 ```racket
 (define measurement
@@ -81,7 +81,7 @@ The above could be written as:
                 (if (atom? l-measure) nothing
                     (λ(b-measure)
                         (if (atom? b-measure) nothing
-                            ((cdr measurement) (operator (cdr l-measure) (cdr b-measure)))
+                            (just (((cdr operator-box) (cdr l-measure)) (cdr b-measure)))
                         )
                     )
                 )
@@ -94,14 +94,16 @@ The above could be written as:
 Note the signature of the above function, it is the same as the original signature, except that everything is wrapped in `Just`.
 
 ```racket
-area::Just (a -> a -> a) -> Just a -> Just a -> Just a
+area-measure::Maybe (a -> a -> a) -> Maybe a -> Maybe a -> Maybe a
 ```
-But writing this out extremely bothersome. Let's write a helper function, called `apply`:
+Even in this verbose version, there is a problem. Calling `(((area-measure (just multiply)) (measurement 5)) (measurement 10))` works, but returning `nothing` at any stage, causes computation to attempt to continue to treat `nothing` as a function, which, of course, causes program failure. Thus, something like `(((area-measure (just multiply)) (measurement (- 5))) (measurement 10))` results in failure.
+
+But writing this out is extremely bothersome. Let's write a helper function, called `apply`:
 
 ```racket
 (define apply
     (λ(f measure)
-        (if (atom? measure) nothing (just ((cdr f) (cdr measure))))
+        (if (or (atom? f) (atom? measure)) nothing (just ((cdr f) (cdr measure))))
     )
 )
 ```
@@ -109,15 +111,18 @@ But writing this out extremely bothersome. Let's write a helper function, called
 We can write the entire computation, like so:
 
 ```racket
-(apply (apply (just multiply (measurement 2)) (measurement 3))
+(apply (apply (just multiply) (measurement 2)) (measurement 3))
 ```
-Note the similarity of the pattern above to the plain mulitplication, where `apply` is replaced with plain function application, and the operator and values are not in any box:
+
+One thing to note: we check both `f` and `measure` for `nothing`, so as not to trigger the failure we mentioned in the verbose version.
+
+Note the similarity of the pattern above to the plain multiplication, where `apply` is replaced with plain function application, and the operator and values are not in any box:
 
 ```racket
 ((multiply 2) 3)
 ```
 
-If we wanted to calculated volumes, i.e., multiplying three numbers, wecould write:
+If we wanted to calculated volumes, i.e., multiplying three numbers, we could write:
 
 ```racket
 (apply (apply (just multiply) (apply (apply (just multiply) (measurement 2)) (measurement 3))) (measurement 4))
@@ -202,11 +207,15 @@ As usual we write `double-measure` and plain `double-length`:
         (apply (just double) n-measure)
     )
 )
+
+(define double-length
+    (λ(n) (double n))
+)
 ```
 
 ## Applicatives and Functors, in one go
 
-The Maybe construction we have built (we haven't explcitly declared it as a type, but the idea is the thing) is an **Applicative** type. Using `apply`, we can combine two different Maybe constructions into a single object; but the method of combination is not aware of the Maybe construction, i.e., `multiply`, `multiply3` continue to operate on the basic numbers themselves; `apply` abstracts away all the behind-the-scenes unwrapping and wrapping, so that when we use the wrapped types, the code looks very similar to the original unwrapped version, together with all the benefits of function composition through `apply`. In Haskell, `apply` looks like `<*>` and looks visually more aesthetic.
+The Maybe construction we have built (we haven't explicitly declared it as a type, but the idea is the thing) is an **Applicative** type. Using `apply`, we can combine two different Maybe constructions into a single object; but the method of combination is not aware of the Maybe construction, i.e., `multiply`, `multiply3` continue to operate on the basic numbers themselves; `apply` abstracts away all the behind-the-scenes unwrapping and wrapping, so that when we use the wrapped types, the code looks very similar to the original unwrapped version, together with all the benefits of function composition through `apply`. In Haskell, `apply` looks like `<*>` and looks visually more aesthetic.
 
 The other thing I've shown you already is a **Functor**. **Maybe** is also a functor, and it is the special case of the applicative where the arity of the mapping function is one. Take `double` and a `Maybe`, say `(just 5)`. Write a function `fmap` like so:
 
@@ -232,7 +241,7 @@ We can call it like so:
 This implies that:
 
 ```racket
-((fmap f) m) = ((apply (Maybe f) m)
+((fmap f) m) = (apply (just f) m)
 ```
 
 More generally, let's call the boxing operation `unit` in general, then the above rule becomes:
@@ -248,24 +257,48 @@ fmap f m = unit f <*> m
 It is important to note that a functor and an applicative are labels applied to types. The same type can be both a functor and an applicative. More usefully:
 
 - If a type is an Applicative, it is also a valid Functor, and the Functor use case is the single argument mapping case of the Applicative type.
-- If a type is a Functor, it is not necessarily an Applicative type.
+- If a type is a Functor, it is not necessarily an Applicative type; they can be a weaker version of Applicatives called (very creatively) **Semiapplicative**. Applicative types have an important extra requirement that we will discuss, but that shouldn't distract us from the core idea of applicative-like types.
 
-What we have done is convert our original signature.
-There are three use cases we will address:
+It is important to note that a box can contain anything, a completely unfulfilled function, a partially curried function, a concrete value, whatever. An applicative simply combines two boxes in some logical way: it is up to the writer to orchestrate the correct order of applying functions and values.
 
+## Short Circuiting Control Flow
 
-- Simple mappings on individual boxes: Functors
-- Combining boxes: Applicatives
-- When the mapping needs to emit boxes: Monads
+So far, we have considered linear straightline application of functions. Let's look at a motivating example.
+
+```haskell
+apply::f (a -> b) -> f a -> f b
+bind::f a -> (a -> f b) -> f b
+```
+```racket
+(define nothing-if-negative
+  (λ(n)
+    (if (< n 0) nothing (just n))
+  )
+)
+
+(define console-maybe
+  (λ(n)
+    (printf "Got ~a\n" n)
+    (just n)
+  )
+)
+
+(define bindm
+  (λ(maybe whats-next)
+    (if (atom? maybe) nothing (whats-next (cdr maybe)))
+  )
+)
+
+```
+
+- Ordering of `>>=` and `<*>`, and their inverted `=<<` and `<**>` counterparts
+- Making the next step run / not run depending upon the result of the previous step: Monads
 - Maybe monad
-    - Using bind as the primary composition operator
-        - Specificity and drawbacks (have to wrap every curried function, stuck with one wrapped type, so have to keep rewriting for new monadic types)
-    - The standard formulation, and the importance of interface functions (bind and unit)
 - State Monad
     - Extending the Applicative pattern: The boxed balance operator and the infinite pac-man function
     - The standard formulation
         - What is the box here? (It's the function, but it's not wrapping a value in the conventional sense)
         - What is the value being "encapsulated"? (HINT: It's the output of the state transformer)
         - Both sides run state transformers
-        - Aside: how is it different from Maybe arithmetic operator application? (HINT: operators combine LHS and RHS, here LHS + RHS run their own operations, with LHS feeding into RHS)
+        - Aside: how is it different from Maybe arithmetic operator application? (HINT: operators combine LHS and RHS, so depending upon which operator (), here LHS + RHS run their own operations, with LHS feeding into RHS)
         - Right hand side state transformer is dynamically determined
