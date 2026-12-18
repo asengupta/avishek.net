@@ -65,7 +65,7 @@ Conceptually, this is a box which either holds a result or an error value. We ca
 ```
 {: .diagram}
 
-There are a couple of terms that you will hear frequently in relation to applicatives (and monads): **pure** and **return**. They both mean the same thing (`return` in this context is different from the `return` we use in mainstream programming languages); they represent the interface function that take a core computational type and stuff it into a box. So, when you write `(just 5)` for the `Maybe` type, `just` is the _pure_ interface function for the `Maybe` type, i.e. `pure = just`. We will use `pure` in the rest of this post.
+There are a couple of terms that you will hear frequently in relation to applicatives (and monads): **pure** and **return**. They both mean the same thing (`return` in this context is different from the `return` we use in mainstream programming languages); they represent the interface function that takes a core computational type and stuff it into a box. So, when you write `(just 5)` for the `Maybe` type, `just` is the _pure_ interface function for the `Maybe` type, i.e. `pure = just`. We will use `pure` in the rest of this post.
 
 ## Operations on Boxes
 
@@ -615,36 +615,51 @@ It's easy to have any arbitrary branching flow using monads, without using any s
 (define pure id)
 (define bind bind-i)
 
+(define tell (λ(msg) (λ(data) (pure data))))
+
 (define calculate-interest
     (λ(amt-i interest-i)
-        (bind amt-i (λ(amt)
-            (if (< amt 500)
-                (bind
-                    (bind interest-i (λ(interest) (pure (* amt (/ interest 2)))))
-                    (λ(reduced-amt) (pure (/ reduced-amt 2))))
-                (bind interest-i (λ(interest) (pure (* amt (+ (* interest 2) 10))))))))))
+        (bind
+            (bind amt-i (tell "Entering logic..."))
+            (λ(amt)
+                (if (< amt 500)
+                    (bind
+                        (bind
+                            (bind interest-i (λ(interest) (pure (* amt (/ interest 2)))))
+                            (λ(reduced-amt) (pure (/ reduced-amt 2))))
+                        (tell "Interest rate was reduced!!")
+                    )
+                    (bind
+                        (bind interest-i (λ(interest) (pure (* amt (+ (* interest 2) 10)))))
+                        (tell "Interest was hiked!")))))))
 ```
 
-There are three independent monad chains in the above example.
+There are three monad chains in the above example, two of them nested inside the first:
 
-- The top `bind amt-i λ(amt)...` is a single step monad at the top.
-- `(bind (bind interest-i (λ(interest)...)` is a two step monad chain (nested under the top chain) triggered for the `then` part of `(if (< amt 500))`
-- The last `(bind interest-i (λ(interest)...)` is a single step monad chain (nested under the top chain) which is triggered for the `else` part of `(if (< amt 500)...)`
+- The top chain `(bind (bind amt-i (tell ...)) (λ(amt) ...))` has two steps: it logs that we are entering the logic, then decides what to do based upon the amount.
+- The chain for the `then` part of `(if (< amt 500) ...)` has three steps: it calculates the reduced amount, halves it, and logs that the interest rate was reduced.
+- The chain for the `else` part has two steps: it calculates the hiked amount, and logs that the interest was hiked.
 
 ```text
  (calculate-interest (pure 200) (pure 0.5))
 
-   bind amt-i  ······································ chain 1
-     │  amt = 200
+   bind amt-i  ································ chain 1, step 1
+     │  (tell "Entering logic...")
+     ▼
+   bind  ······································ chain 1, step 2
+     │  (λ(amt) ...), amt = 200
      ▼
    (< amt 500) ?
-     │  yes                           │  no
-     ▼                                ▼
-   bind interest-i  ····· chain 2   bind interest-i  ···· chain 3
-     │  200 * (0.5 / 2) = 50.0        │  amt * (interest * 2 + 10)
-     ▼                                ▼
-   bind  ················ chain 2   (pure ...)
-     │  50.0 / 2 = 25.0
+     │  yes                            │  no
+     ▼                                 ▼
+   bind interest-i  ·· chain 2       bind interest-i  ·· chain 3
+     │  200 * (0.5 / 2) = 50.0         │  amt * (interest * 2 + 10)
+     ▼                                 ▼
+   bind  ············· chain 2       bind  ············· chain 3
+     │  50.0 / 2 = 25.0                │  tell "Interest was hiked!"
+     ▼                                 ▼
+   bind  ············· chain 2       (pure ...)
+     │  (tell "Interest rate was reduced!!")
      ▼
    (pure 25.0)
 ```
@@ -664,33 +679,43 @@ There are three independent monad chains in the above example.
 
 (define pure pure-log)
 (define bind bind-log)
+(define tell (λ(msg) (λ(data) (pure data))))
 ```
 
 Trying this out with the following invocation gives us:
 
 ```racket
 "monads.rkt"> ((car (calculate-interest (pure 200) (pure 0.5))) '())
-'("Result was 50.0" "Result was 25.0" "Result was 25.0")
+'("Result was 200" "Result was 50.0" "Result was 25.0" "Result was 25.0" "Result was 25.0")
 ```
 
-This will seem odd, until you realise that the logging is reflecting the structure of the `bind-log`. The messages get added after each `bind-log` has run its computation. Thus, the last message is from the outermost `bind-log`, and the first message is from the innermost `bind-log`.
+This will seem odd, until you realise that the logging reflects the nesting of the `bind-log`s. Each `bind-log` writes the log of the box it was given first, then the log of the box its function returned, and only then its own message. So the inner `bind-log`s write first, and the outermost one (step 2 of the top chain) writes last. Note that the `tell` steps produce messages too ("Result was 200", and the second "Result was 25.0"): `bind-log` logs every `bind`, whether we wanted a message there or not.
 
 ```text
-   bind (chain 1)                                  finishes last
-   │  amt = 200, so the "then" branch runs
+   bind (chain 1, step 2)                          writes last
    │
-   │  bind (chain 2, step 2)                       finishes 2nd
+   │  bind (chain 1, step 1)
+   │  │  (tell "Entering logic...")  ─►  (pure 200)
+   │  └─► log "Result was 200"                     (1)
+   │
+   │  amt = 200, so the "then" branch runs:
+   │
+   │  bind (chain 2, step 3)
    │  │
-   │  │  bind (chain 2, step 1)                    finishes 1st
-   │  │  │  interest = 0.5  ─►  (pure 50.0)
-   │  │  └─► log "Result was 50.0"                 (1)
-   │  │  50.0 / 2  ─►  (pure 25.0)
-   │  └─► log "Result was 25.0"                    (2)
+   │  │  bind (chain 2, step 2)
+   │  │  │
+   │  │  │  bind (chain 2, step 1)
+   │  │  │  │  interest = 0.5  ─►  (pure 50.0)
+   │  │  │  └─► log "Result was 50.0"              (2)
+   │  │  │  50.0 / 2  ─►  (pure 25.0)
+   │  │  └─► log "Result was 25.0"                 (3)
+   │  │  (tell "Interest rate was reduced!!")  ─►  (pure 25.0)
+   │  └─► log "Result was 25.0"                    (4)
    │
-   └─► log "Result was 25.0"                       (3)
+   └─► log "Result was 25.0"                       (5)
 
- Each bind-log adds its message after its function returns, so
- the innermost bind writes first and the outermost writes last.
+ Each bind-log writes the log of its input box, then the log of
+ its function's box, then its own message.
 ```
 {: .diagram}
 In the above, we have `bind` doing the logging itself; we'd however like to log specifically where we want, and not have `bind-log` enforce logging. We can do better, by adding a `tell` function which emits what we ask it to, and passes any data it gets unchanged. The binding function stops being responsible for logging.
@@ -709,32 +734,36 @@ In the above, we have `bind` doing the logging itself; we'd however like to log 
 (define pure pure-log2)
 (define bind bind-log2)
 (define tell (λ(msg) (λ(data) (cons (λ(tail) (cons msg tail)) data))))
-
-(define calculate-interest-logged
-    (λ(amt-i interest-i)
-        (bind
-            (bind amt-i (tell "Entering logic..."))
-            (λ(amt)
-                (if (< amt 500)
-                    (bind
-                        (bind
-                            (bind interest-i (λ(interest) (pure (* amt (/ interest 2)))))
-                            (λ(reduced-amt) (pure (/ reduced-amt 2))))
-                        (tell "Interest rate was reduced!!")
-                    )
-                    (bind
-                        (bind interest-i (λ(interest) (pure (* amt (+ (* interest 2) 10)))))
-                        (tell "Interest was hiked!")))))))
 ```
-We can run the above and see the following:
+We can run the same `calculate-interest` with these definitions, and see the following:
 
 ```shell
-"monads.rkt"> ((car (calculate-interest-logged (pure 200) (pure 0.5))) '())
+"monads.rkt"> ((car (calculate-interest (pure 200) (pure 0.5))) '())
 '("Entering logic..." "Interest rate was reduced!!")
-"monads.rkt"> ((car (calculate-interest-logged (pure 600) (pure 0.5))) '())
+"monads.rkt"> ((car (calculate-interest (pure 600) (pure 0.5))) '())
 '("Entering logic..." "Interest was hiked!")
 ```
 ## Why do we use Monads?
+
+There are many use cases for monads; they are a programming pattern rather than a solution to a single problem. You have probably used monads already without realising:
+
+- If you have used `Optional` in Java, you have used a monad: `flatMap` is `bind`.
+- You may have already built monadic / applicative constructions without calling them that. If you have written an in-memory data processing pipeline consisting of a bunch of functions, each feeding its result to the next, you may have written a monad already.
+- If you have accumulated the success / error results of a set of validations, you may have simulated an applicative (if the validations are independent of each other) or a monad (if each validation depends upon the result of the previous one).
+
+What do they buy you? Look at what changed between the three runs of `calculate-interest` above: nothing in `calculate-interest` itself. We only redefined `pure` and `bind`. The same business logic ran with the Identity monad and then with two different logging monads, and it picked up a log without a single change.
+
+This is the main reason to use monads: **they separate what your computation does from how each step is connected to the next**. Each step only says "take this value, decide what to do, return a box". `bind` decides what "connecting to the next step" means:
+
+- With **Maybe**, it means "continue only if there is a value". A `nothing` stops the rest of the chain, and none of the steps need to check for it.
+- With **Identity**, it means "just continue". This is plain function composition.
+- With the **logging** monad, it means "continue, and carry forward everything that has been logged so far".
+
+Without monads, these concerns leak into the business logic: every step checks for `nothing`, or takes and returns a log alongside its real result. Monads move that plumbing into one place (`bind`), so that it is written once, and the steps stay small, single-purpose functions.
+
+The other reason is the question we asked earlier: a monad lets **each step decide what happens next, based on the result of the previous step**. The shape of an applicative computation is fixed before it runs; the shape of a monadic computation can change as values become available, like the `(if (< amt 500) ...)` in `calculate-interest`, which picks an entirely different chain depending upon the amount.
+
+We will revisit use cases for monads in the follow-up post, when we look concrete applications of monads, beyond `Maybe`.
 
 ## Up Next
 
