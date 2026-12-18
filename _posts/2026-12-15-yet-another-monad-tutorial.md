@@ -269,12 +269,136 @@ It is important to note that a box can contain anything, a completely unfulfille
 
 ## Short Circuiting Control Flow
 
-So far, we have considered linear straightline application of functions. Let's look at a motivating example.
+So far, we have considered linear straightline application of functions. Here's the multiplication calculation done through `apply`:
 
+```racket
+(define apply
+    (λ(f measure)
+        (if (or (atom? f) (atom? measure)) nothing (just ((cdr f) (cdr measure))))
+    )
+)
+
+(apply (apply (just multiply) (measurement 2)) (measurement 3))
+```
+
+Let's apply a `log` function onto this chain, like so:
+
+```racket
+(define log (lambda(x) (printf "Got here with ~a\n" x) x)
+(apply (just log) (apply (apply (just multiply) (measurement 2)) (measurement 3)))
+```
+This outputs:
+
+```shell
+Got here with 6
+'(just . 6)
+```
+
+As an aside, note the similarity of the structure to `(log (multiply (multiply 2) 3))`.
+What happens when we write:
+
+```racket
+(apply (just log) (apply (apply (just multiply) (measurement 2)) nothing))
+```
+
+We get `nothing`. This is because, at the application of the RHS of `multiply`, `apply` finds that the RHS is `nothing`, and short circuits by returning `nothing` straightaway; as a result, nothing in the rest of the chain is called, including `log`. So, we have a sort of short-circuiting already present. What if we wanted to return a `nothing` from `multiply` itself? Let's rework the example to motivate this: assume we define `divide` as curried division:
+
+```racket
+(define divide (curry /))
+```
+
+Now watch what happens we do the following sequence of calls:
+
+```racket
+"monads.rkt"> (apply (just log) (apply (apply (just divide) (measurement 2)) (measurement 3)))
+Got here with 2/3
+'(just . 2/3)
+"monads.rkt"> (apply (just log) (apply (apply (just divide) (measurement 2)) (measurement 0)))
+/: division by zero [,bt for context]
+```
+
+This is expected behaviour for a divide-by-zero; what we'd like to do, however, is not throw errors, but return `nothing` when the divisor is zero. We can rewrite `divide` like so:
+
+```racket
+(define wrapping-divide
+    (λ(dividend)
+        (λ(divisor)
+            (if (zero? divisor) nothing (just (/ dividend divisor)))
+        )
+    )
+)
+```
+
+This is great and all, but compare the type signatures of `divide` and `wrapping-divide` (assume `a` is the number type, not writing `Num a` which is what it would be in Haskell proper):
+
+```haskell
+divide::a -> a -> a
+wrapping-divide::a -> a -> f a
+```
+
+We can rewrite `apply` to use `wrapping-divide`, but there's a problem; we can't write `wrapping-divide` just like `multiply`. Trace out the sequence of running `(apply (just log) (apply (apply (just multiply) (measurement 2)) (measurement 3)))`:
+
+- `multiply` is wrapped (in `(just multiply)`)
+- In `apply`:
+    - Unwrap `('just . multiply)` into `multiply`
+    - Unwrap `('just . 2)`
+    - Run `(multiply 2)`
+    - Wrap `(multiply 2)` into `('just, (multiply 2))`
+    - Next `apply` runs
+
+Remember that `apply` always takes in a box, and returns a box. The box construction so far was being done by `apply` itself, but now the function (`wrapping-divide` in this case) will be returning the box. Thus, `apply` simply returns the result of the fully evaluated function. But that is not the onlything that needs to be wrapped in the `apply` chain. Remember that `apply` expects a wrapped `multiply`; it also expects and emits a wrapped `(multiply 2)`. Now that `apply` no longer does these things, the function needs to be responsible for returning its curried versions in boxes. That is, we need to write `wrapping-divide` like so:
+
+```racket
+(define wrapping-divide
+    (just (λ(dividend)
+        (just (λ(divisor)
+            (if (zero? divisor) nothing (just (/ dividend divisor)))
+        ))
+    ))
+)
+
+(define new-apply
+    (λ(fn measure)
+        (if (or (atom? fn) (atom? measure)) nothing ((cdr fn) (cdr measure)))
+    )
+)
+```
+
+We can run the following:
+
+```shell
+"monads.rkt"> (new-apply (new-apply wrapping-divide (measurement 2)) (measurement 3))
+'(just . 2/3)
+"monads.rkt"> (new-apply (new-apply wrapping-divide (measurement 2)) (measurement 0))
+'nothing
+```
+
+This is not something you could have done with a function which doesn't return a box, because the representation of `nothing` exists outside of that function (and a statically typed system would prevent you from doing it anyway). Also, importantly, the function is now capable of influencing the control flow of the chain, i.e., it can cause the chain to abort or continue depending upon the value it returns. You can keep extending the chain like so:
+
+```racket
+(new-apply (new-apply wrapping-divide (new-apply (new-apply wrapping-divide (measurement 2)) (measurement 3))) (measurement 5))
+```
+A box type construction like this, where the function (which side it is, depends upon the convention) takes in the core type, and returns the boxed type, and thus can control the control flow of the chain, is a **Monad**. A few points to note:
+
+- For monads, the combining function is called `bind`, i.e., `new-apply` by rights should be called `bind`.
+- 
 ```haskell
 apply::f (a -> b) -> f a -> f b
 bind::f a -> (a -> f b) -> f b
 ```
+In our `new-apply`, the order of application is inverted; the reason the orders of `apply` and `bind` are not the same is because of the conceptual fit we will discuss below.
+
+- Applicatives are for creating versions of n-arity functions which can take boxed versions of their original arguments. The vanilla analog is function application. The arguments in an applicative chain have already been set; thus `apply` can inspect the values of both sides before combining them. Therefore, they look like function application: compare `(f a b c)` with `(Just f) <*> a <*> b <*> c` (in Haskell syntax).
+- Monads allow you to run a sequence of set of transformations (1-arity unboxed functions) on a boxed value. Each transformation can (potentially) use the core output of the previous step to determine what logic to run. This is why monad syntax in Haskell looks like a pipeline `(Just x) >>= transform_1 >>= transform_2 >>= transform_3`; compare with `(transform_3 . transform_2 . transform_1) x` (note that `transform_1` runs first in both cases, even though the plain composition has the argument order inverted).
+
+Monad's `bind` can inspect the left hand side fine; for the right hand side, it has to evaluate the RHS function with the core output of the LHS box. This has an important effect; if the LHS box represents an error (i.e., there is no valid core value), `bind` has nothing to pass to the RHS function, and thus has no way to evaluate the RHS function, and thus has no way to combine the LHS and RHS, and thus must necessarily abort early.
+
+This is one of the key reasons applicatives can continue on failure; even if LHS is a failure, the RHS, being independent and having already been evaluated, can be combined with the LHS.
+
+This is a key reason why we can say that all monads are applicatives, but not all applicatives are monads, i.e., there are some applicatives which cannot be written as monads (primarily because of the **RHS >---depends upon---> LHS** dependency).
+
+--- Haskell Validation example ---
+
 ```racket
 (define nothing-if-negative
   (λ(n)
@@ -299,8 +423,9 @@ bind::f a -> (a -> f b) -> f b
 
 ## Detours through some mental models
 
-**Monads are just applicatives whose mapping functions return wrapped values directly**; `bind` doesn't wrap the result itself.
-This is somewhat correct, except that the canonical form of monadic composition does not take in a boxed function; it takes the raw function itself. You can still use a boxed function, though, and there are two ways to write the monad, depending upon how much of the internal plumbing you wish to expose.
+**Monads are just applicatives whose mapping functions return wrapped values directly**; `bind` doesn't wrap the result itself. **As long you are not worried about statically typing**, this can be a good (if imprecise) starting point to think about relating applicatives and functors. The idea is that you can put whatever you want in the boxes; as long as you treat one side as the curried function consistently, and that side always has an appropriate curried function. side is a box with a curried function which always returns a box, you should be fine. But monads and applicatives have different use cases (though nothing prevents mixing and matching).
+
+There are lots of ways to write monads, depending upon how much of the internal plumbing you wish to expose. However, if you are using Haskell, there are specific conventions which, if followed, would make writing and using them much more pleasant.
 
 Take the following example of adding two boxed numbers:
 
@@ -343,7 +468,7 @@ Another way to express the same idea is to write a wrapper which abstracts away 
 (maybe-add-2 (just 3) (just 4))   ; '(just . 7)
 ```
 
-The first one is more composable if you use `maybe-bind` to compose everything, since you can bind partially curried versions of `maybe-add-1` (everything returns a box, whether it contains a function or a concrete value). The convention in Haskell, however, is the second version. Both versions are useful examples (I hope) of different ways of expressing the same monad.
+Both versions are useful examples (I hope) of different ways of expressing the same monad.
 
 Note that the type signatures of the two `bind` functions are almost exactly the same, save the argument ordering, and the boxed/unboxed function.
 
@@ -352,12 +477,34 @@ maybeBind::f (a -> f b) -> f a -> f b
 bindm::f a -> (a -> f b) -> f b
 ```
 
-The first one is also the closest to an applicative in shape; the idea being that you put whatever you want in the boxes; as long as the left side is a box with a curried function which always returns a box, you should be fine. The order of currying of `maybe-bind` is just to demonstrate its closeness to the applicative style; you can reverse it without any issues.
+Ultimately, however, this mental model is not very profitable for day-to-day work, because you will invariably use a strong type system together with a signature like `bindm` (not `maybeBind`), which dovetails with the idea of a set of sequentially dependent (necessarily 1-ary) transformations running on starting box.
 
-The second form is more restrictive in terms of what is on the left and right side, but is syntactically cleaner, since you don't need to box functions. It is also the standard way of doing monads in Haskell. Again, the order of `bindm` is a syntactic decision in Haskell, not fundamental.
+It's easy to have any arbitrary branching flow using monads, without using any specialised monad type (why do we use monads then?). Let's write the **Identity Monad**.
+
+```racket
+(define id (λ(x) (cons 'id x)))
+(define bind-i (λ(i f) (f (cdr i))))
+
+(define calculate-interest
+    (λ(amt-i interest-i)
+        (bind-i amt-i (λ(amt)
+            (if (< amt 500)
+                (bind-i
+                    (bind-i interest-i (λ(interest) (id (* amt (/ interest 2)))))
+                    (λ(reduced-amt) (id (/ reduced-amt 2))))
+                (bind-i interest-i (λ(interest) (id (* amt (+ (* interest 2) 10)))))
+            )
+        ))
+    )
+)
+```
 
 ## Notes
 
+- Monad composition patterns
+    - Independent monad sub-chains tied through type declarations
+    - Composing monads: Monad Transformers
+- What wrapping and unwrapping looks for other applicative / functor / monads: `fmap`
 - Ordering of `>>=` and `<*>`, and their inverted `=<<` and `<**>` counterparts
 - Making the next step run / not run depending upon the result of the previous step: Monads
 - Maybe monad
