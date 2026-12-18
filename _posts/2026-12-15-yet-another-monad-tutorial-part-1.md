@@ -318,7 +318,7 @@ It is important to note that a box can contain anything, a completely unfulfille
 <div class="callout large" markdown="1">
 
 ### Characteristics of Applicatives
-- Applicatives allow for **n-ary function application on boxes**. The vanilla analog is function application. 
+- Applicatives allow for **n-ary function application on boxes**. The vanilla analog is function application.
 - Applicatives are for creating versions of **n-ary functions which can take boxed versions of their original arguments**.
 - The arguments in an applicative chain have already been determined; thus `apply` can inspect the box structure of both sides before combining them (this is different from looking at the wrapped inner structure). Therefore, they look like function application: compare `(f a b c)` with `(Just f) <*> a <*> b <*> c` (in Haskell syntax).
 - Applicative `apply` only knows about the structure of the box; it is not allowed to know anything about the inner computational type, including what the actual computational type is.
@@ -584,7 +584,7 @@ Another way to express the same idea is to write a wrapper which abstracts away 
 
 (define maybe-add-2
   (λ(mx my)
-    (bindm mx 
+    (bindm mx
       (λ(x)
         (bindm my
           (λ(y)
@@ -712,7 +712,7 @@ In the above, we have `bind` doing the logging itself; we'd however like to log 
 
 (define calculate-interest-logged
     (λ(amt-i interest-i)
-        (bind 
+        (bind
             (bind amt-i (tell "Entering logic..."))
             (λ(amt)
                 (if (< amt 500)
