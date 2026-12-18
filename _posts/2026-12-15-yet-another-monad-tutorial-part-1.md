@@ -43,7 +43,25 @@ Conceptually, this is a box which either holds a concrete value or `nothing`. We
 ```
 
 Note that we override Racket's built-in `error` for this, but it should not be a problem for this exercise.
-Conceptually, this is a box which either holds a result or an error value. We can always check if it's a valid result or an error with `(if (eq? (car m) 'result))` and  `(if (eq? (car m) 'error) ...)`.
+Conceptually, this is a box which either holds a result or an error value. We can always check if it's a valid result or an error with `(if (eq? (car m) 'result))` and `(if (eq? (car m) 'error) ...)`.
+
+```text
+ A box is a tag plus whatever it holds:
+
+   ┌──────┬─────┐            ┌─────────┐
+   │ just │  5  │            │ nothing │    ◄─ Maybe: a value,
+   └──────┴─────┘            └─────────┘       or no value at all
+    (just . 5)                'nothing
+
+   ┌────────┬─────┐          ┌───────┬─────────────┐
+   │ result │ 42  │          │ error │ "bad input" │   ◄─ Either
+   └────────┴─────┘          └───────┴─────────────┘
+    (result . 42)             (error . "bad input")
+
+ The tag says which kind of box it is. The payload can be
+ anything: a number, a string, a function.
+```
+{: .diagram}
 
 We will ignore terminology, and start with a simple premise: we wish to execute functions in a fixed straightline sequence. Consider a simple function `area`, which takes in three arguments, an operator and two numbers, and applies the operator to the numbers (in this case, we will use `multiply` for our `operator`).
 
@@ -122,6 +140,35 @@ We can write the entire computation, like so:
 
 One thing to note: we check both `f` and `measure` for `nothing`, so as not to trigger the failure we mentioned in the verbose version.
 
+```text
+ One apply step: (apply (just multiply) (just 2))
+
+   (just . multiply) ──unwrap──► multiply ──┐
+                                            ├──► (multiply 2)
+   (just . 2) ───────unwrap──► 2 ───────────┘         │
+                                                     wrap
+                                                      ▼
+                                          (just . (multiply 2))
+
+ If either side is 'nothing, apply skips all of that:
+
+   'nothing    + anything   ──►  'nothing
+   anything    + 'nothing   ──►  'nothing
+
+ The whole computation is two apply steps, one per argument:
+
+   (just multiply)    (measurement 2)
+          │                 │
+          └───── apply ─────┘
+                   │
+          (just (multiply 2))    (measurement 3)
+                   │                   │
+                   └────── apply ──────┘
+                             │
+                         (just . 6)
+```
+{: .diagram}
+
 Note the similarity of the pattern above to the plain multiplication, where `apply` is replaced with plain function application, and the operator and values are not in any box:
 
 ```racket
@@ -199,6 +246,25 @@ We can call them like so:
 
 Notice the similarities. An extra argument to a function results in another extra `apply`.
 
+```text
+   Plain application              Boxed application
+   ─────────────────              ─────────────────
+   multiply3                      (just multiply3)
+       │   2                          │   apply (measurement 2)
+       ▼                              ▼
+   (multiply3 2)                  (just (multiply3 2))
+       │   3                          │   apply (measurement 3)
+       ▼                              ▼
+   ((multiply3 2) 3)              (just ((multiply3 2) 3))
+       │   4                          │   apply (measurement 4)
+       ▼                              ▼
+       24                         (just . 24)
+
+   one argument,                  one argument,
+   one application                one apply
+```
+{: .diagram}
+
 Let's go in the opposite direction; look at a function with a single argument. We pick a function which doubles a number.
 
 ```racket
@@ -260,6 +326,19 @@ More generally, let's call the boxing operation `unit` in general, then the abov
 fmap f m = unit f <*> m
 ```
 
+```text
+ fmap and apply do the same plumbing; they differ only in
+ whether the function arrives in a box.
+
+   fmap:    double       +  (just . 45)  ──►  (just . 90)
+   apply:  (just double) +  (just . 45)  ──►  (just . 90)
+
+   Inside both:
+
+     (just . 45) ──unwrap──► 45 ──double──► 90 ──wrap──► (just . 90)
+```
+{: .diagram}
+
 It is important to note that a functor and an applicative are labels applied to types. The same type can be both a functor and an applicative. More usefully:
 
 - If a type is an Applicative, it is also a valid Functor, and the Functor use case is the single argument mapping case of the Applicative type.
@@ -301,13 +380,32 @@ What happens when we write:
 (apply (just log) (apply (apply (just multiply) (measurement 2)) nothing))
 ```
 
+```text
+ Tracing the chain from the inside out:
+
+   (just multiply)
+        │
+        │  apply (measurement 2)
+        ▼
+   (just (multiply 2))
+        │
+        │  apply 'nothing        ◄─ right side is 'nothing:
+        ▼                           apply returns 'nothing at once
+   'nothing
+        │
+        │  apply (just log)      ◄─ left side is 'nothing:
+        ▼                           log is never called
+   'nothing
+```
+{: .diagram}
+
 We get `nothing`. This is because, at the application of the RHS of `multiply`, `apply` finds that the RHS is `nothing`, and short circuits by returning `nothing` straightaway; as a result, nothing in the rest of the chain is called, including `log`. So, we have a sort of short-circuiting already present. What if we wanted to return a `nothing` from `multiply` itself? Let's rework the example to motivate this: assume we define `divide` as curried division:
 
 ```racket
 (define divide (curry /))
 ```
 
-Now watch what happens we do the following sequence of calls:
+Now watch what happens when we do the following sequence of calls:
 
 ```racket
 "monads.rkt"> (apply (just log) (apply (apply (just divide) (measurement 2)) (measurement 3)))
@@ -350,6 +448,26 @@ We can rewrite `apply` to use `wrapping-divide`, but there's a problem; we can't
 (just nothing)
 ```
 
+```text
+ apply always wraps whatever the function returns. When the
+ function already returns a box, that box gets boxed again:
+
+   (wrapping-divide 6) 3  ─►  (just 2)   ──wrap──►  (just (just 2))
+   (wrapping-divide 6) 0  ─►  'nothing   ──wrap──►  (just nothing)
+
+     ┌──────┬──────────────────┐       ┌──────┬─────────┐
+     │ just │ ┌──────┬─────┐   │       │ just │ nothing │
+     │      │ │ just │  2  │   │       └──────┴─────────┘
+     │      │ └──────┴─────┘   │       "a value which is
+     └──────┴──────────────────┘        no value"
+
+ What we want: the function makes the box, and apply hands it on
+
+   (wrapping-divide 6) 3  ─►  (just 2)   ──as is──►  (just 2)
+   (wrapping-divide 6) 0  ─►  'nothing   ──as is──►  'nothing
+```
+{: .diagram}
+
 Ideally, we want `(just 2)` and `nothing` in the above results. To get the above to work uniformly:
 
 - Every step in `apply` must return a box. This means even the intermediate functions which are returned.
@@ -365,7 +483,7 @@ Trace out the sequence of running the original `(apply (just log) (apply (apply 
     - Wrap `(multiply 2)` into `('just . (multiply 2))`
     - Next `apply` runs
 
-Remember that `apply` always takes in a box, and returns a box. The box construction so far was being done by `apply` itself, but now the function (`wrapping-divide` in this case) will be returning the box. Thus, `apply` simply returns the result of the fully evaluated function. But that is not the onlything that needs to be wrapped in the `apply` chain. Remember that `apply` expects a wrapped `multiply`; it also expects and emits a wrapped `(multiply 2)`. Now that `apply` no longer does these things, the function needs to be responsible for returning its curried versions in boxes. That is, we need to write `wrapping-divide` like so:
+Remember that `apply` always takes in a box, and returns a box. The box construction so far was being done by `apply` itself, but now the function (`wrapping-divide` in this case) will be returning the box. Thus, `apply` simply returns the result of the fully evaluated function. But that is not the only thing that needs to be wrapped in the `apply` chain. Remember that `apply` expects a wrapped `multiply`; it also expects and emits a wrapped `(multiply 2)`. Now that `apply` no longer does these things, the function needs to be responsible for returning its curried versions in boxes. That is, we need to write `wrapping-divide` like so:
 
 ```racket
 (define wrapping-divide
@@ -416,6 +534,29 @@ This is one of the key reasons applicatives *can* continue on failure (but don't
 
 This is a key reason why we can say that all monads are applicatives, but not all applicatives are monads, i.e., there are some applicatives which cannot be written as monads (primarily because of the **RHS >---depends upon---> LHS** dependency).
 
+```text
+ Applicative: every input exists before anything is combined
+
+   (just f)    (just 2)    (just 3)     ◄─ all already evaluated
+      │           │           │
+      └── apply ──┘           │
+            │                 │
+            └───── apply ─────┘
+                     │
+               (just ((f 2) 3))
+
+ Monad: each step is decided using the previous step's value
+
+   (just 2) ══bind══► step-1 ══bind══► step-2 ══► (just ...)
+                        ▲                ▲
+                   receives 2,      receives step-1's
+                   returns a box    value, returns a box
+
+   'nothing ══bind══► step-1       no value to hand to step-1,
+                   ×               so the chain has to stop
+```
+{: .diagram}
+
 --- Haskell Validation example ---
 
 ```racket
@@ -442,7 +583,7 @@ This is a key reason why we can say that all monads are applicatives, but not al
 
 # Detours through some mental models
 
-**Monads are just applicatives whose mapping functions return wrapped values directly**; `bind` doesn't wrap the result itself. **As long you are not worried about statically typing**, this can be a good (if imprecise) starting point to think about relating applicatives and functors. The idea is that you can put whatever you want in the boxes; as long as you treat one side as the curried function consistently, and that side always has an appropriate curried function, you should be fine. But monads and applicatives have different use cases (though nothing prevents mixing and matching).
+**Monads are just applicatives whose mapping functions return wrapped values directly**; `bind` doesn't wrap the result itself. **As long as you are not worried about statically typing**, this can be a good (if imprecise) starting point to think about relating applicatives and functors. The idea is that you can put whatever you want in the boxes; as long as you treat one side as the curried function consistently, and that side always has an appropriate curried function, you should be fine. But monads and applicatives have different use cases (though nothing prevents mixing and matching).
 
 There are lots of ways to write monads, depending upon how much of the internal plumbing you wish to expose. However, if you are using Haskell, there are specific conventions which, if followed, would make writing and using them much more pleasant.
 
@@ -496,7 +637,7 @@ maybeBind::f (a -> f b) -> f a -> f b
 bindm::f a -> (a -> f b) -> f b
 ```
 
-Ultimately, however, this mental model is not very profitable for day-to-day work, because you will invariably use a strong type system together with a signature like `bindm` (not `maybeBind`), which dovetails with the idea of a set of sequentially dependent (necessarily 1-ary) transformations running on starting box.
+Ultimately, however, this mental model is not very profitable for day-to-day work, because you will invariably use a strong type system together with a signature like `bindm` (not `maybeBind`), which dovetails with the idea of a set of sequentially dependent (necessarily 1-ary) transformations running on a starting box.
 
 # Computing with Monads: Independent nested monad chains
 
@@ -529,6 +670,25 @@ There are three independent monad chains in the above example.
 - `(bind (bind interest-i (λ(interest)...)` is a two step monad (nested under the top chain) chain triggered for the `then` part of `(if (< amt 500))`
 - The last `(bind interest-i (λ(interest)...)` is a single step monad chain (nested under the top chain) which is triggered for the `else` part of `(if (< amt 500)...)`
 
+```text
+ (calculate-interest (pure 200) (pure 0.5))
+
+   bind amt-i  ······································ chain 1
+     │  amt = 200
+     ▼
+   (< amt 500) ?
+     │  yes                           │  no
+     ▼                                ▼
+   bind interest-i  ····· chain 2   bind interest-i  ···· chain 3
+     │  200 * (0.5 / 2) = 50.0        │  amt * (interest * 2 + 10)
+     ▼                                ▼
+   bind  ················ chain 2   (pure ...)
+     │  50.0 / 2 = 25.0
+     ▼
+   (pure 25.0)
+```
+{: .diagram}
+
 ```racket
 (define pure-log (λ(x) (cons (λ(tail) tail) x)))
 (define bind-log
@@ -556,6 +716,25 @@ Trying this out with the following invocation gives us:
 ```
 
 This will seem odd, until you realise that the logging is reflecting the structure of the `bind-log`. The messages get added after each `bind-log` has run its computation. Thus, the last message is from the outermost `bind-log`, and the first message is from the innermost `bind-log`.
+
+```text
+   bind (chain 1)                                  finishes last
+   │  amt = 200, so the "then" branch runs
+   │
+   │  bind (chain 2, step 2)                       finishes 2nd
+   │  │
+   │  │  bind (chain 2, step 1)                    finishes 1st
+   │  │  │  interest = 0.5  ─►  (pure 50.0)
+   │  │  └─► log "Result was 50.0"                 (1)
+   │  │  50.0 / 2  ─►  (pure 25.0)
+   │  └─► log "Result was 25.0"                    (2)
+   │
+   └─► log "Result was 25.0"                       (3)
+
+ Each bind-log adds its message after its function returns, so
+ the innermost bind writes first and the outermost writes last.
+```
+{: .diagram}
 In the above, we have `bind` doing the logging itself; we'd however like to log specifically where we want, and not have `bind-log` enforce logging. We can do better, by adding a `tell` function which emits what we ask it to, and passes any data it gets unchanged. The binding function stops being responsible for logging.
 
 ```racket
