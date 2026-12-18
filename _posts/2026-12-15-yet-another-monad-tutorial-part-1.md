@@ -1,5 +1,5 @@
 ---
-title: "Yet another Monad tutorial"
+title: "Yet another Monad tutorial: Part One"
 author: avishek
 usemathjax: true
 mermaid: false
@@ -498,9 +498,7 @@ bindm::f a -> (a -> f b) -> f b
 
 Ultimately, however, this mental model is not very profitable for day-to-day work, because you will invariably use a strong type system together with a signature like `bindm` (not `maybeBind`), which dovetails with the idea of a set of sequentially dependent (necessarily 1-ary) transformations running on starting box.
 
-# Computing with monads
-
-## Independent nested monad chains
+# Computing with Monads: Independent nested monad chains
 
 It's easy to have any arbitrary branching flow using monads, without using any specialised monad type (why do we use monads then?). Let's write the **Identity Monad**, and use it to write some arbitrary interest calculation logic.
 
@@ -601,15 +599,10 @@ In the above, we have `bind` doing the logging itself; we'd however like to log 
 )
 ```
 
-## Monad Transformers
+# Up Next
 
-# Building deferred monad structures using Kleisli composition
-
-# Notes
-
-- Monad composition patterns
-    - Independent monad sub-chains tied through type declarations
-    - Composing monads: Monad Transformers
+- Computing with Monads: composing monads with Monad Transformers
+- Building deferred monad structures using Kleisli composition
 - What wrapping and unwrapping looks for other applicative / functor / monads: `fmap`
 - Ordering of `>>=` and `<*>`, and their inverted `=<<` and `<**>` counterparts
 - Maybe monad
