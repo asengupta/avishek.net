@@ -559,6 +559,27 @@ I initially adopted a mental model to not have to worry about the differences be
 
 The idea is that you can put whatever you want in the boxes; as long as you treat one side as the curried function consistently, and that side always has an appropriate curried function, you should be fine. But monads and applicatives have different use cases (though nothing prevents mixing and matching).
 
+```text
+ The boxes can hold anything, as long as the two sides line up:
+ the LHS box holds a function which accepts what the RHS box holds.
+
+      LHS                  RHS
+   ┌──────┬─────┐       ┌──────┬─────┐
+   │ just │  f  │ +     │ just │  x  │    f must accept x
+   └──────┴─────┘       └──────┴─────┘
+
+ Applicative apply: unwrap both, call f, then wrap what f returns
+
+   (just f) + (just x) ──unwrap──►  (f x) = y  ──wrap──►  (just y)
+
+ Monad bind: unwrap both, call f, and return the box f made
+
+   (just f) + (just x) ──unwrap──►  (f x)  ──as is──►  (just y)
+                                      ▲                or 'nothing
+                                      └── f, not bind, picks the box
+```
+{: .diagram}
+
 There are lots of ways to write monads, depending upon how much of the internal plumbing you wish to expose. However, if you are using Haskell, there are specific conventions which, if followed, would make writing and using them much more pleasant.
 
 Take the following example of adding two boxed numbers (`maybe-bind` is the curried version of `new-apply` above):
@@ -576,6 +597,25 @@ Take the following example of adding two boxed numbers (`maybe-bind` is the curr
 
 ((maybe-bind ((maybe-bind maybe-add-1) (just 3))) (just 4))   ; '(just . 7)
 ```
+
+```text
+ Each step returns a box holding the next function, so it lines
+ up with the next argument box:
+
+   maybe-add-1
+   = (just λx.(just λy.(just (+ x y))))     (just 3)
+         │                                     │
+         └──────────────────┬──────────────────┘
+                            │ maybe-bind
+                            ▼
+                 (just λy.(just (+ 3 y)))      (just 4)
+                            │                     │
+                            └──────────┬──────────┘
+                                       │ maybe-bind
+                                       ▼
+                                   (just . 7)
+```
+{: .diagram}
 
 Here `maybe-bind` is laid bare; the `maybe-add-1` function starts out as a box, and every time a `maybe-bind` is fulfilled, a new boxed function (partially applied) is returned. Ignoring all the type-related atrocities, this exhibits all the strength of a monad.
 Another way to express the same idea is to write a wrapper which abstracts away the plumbing, like so:
