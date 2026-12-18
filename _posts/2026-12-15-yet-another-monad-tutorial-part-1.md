@@ -45,7 +45,7 @@ Conceptually, this is a box which either holds a concrete value or `nothing`. We
 ```
 
 Note that we override Racket's built-in `error` for this, but it should not be a problem for this exercise.
-Conceptually, this is a box which either holds a result or an error value. We can always check if it's a valid result or an error with `(if (eq? (car m) 'result))` and `(if (eq? (car m) 'error) ...)`.
+Conceptually, this is a box which either holds a result or an error value. We can always check if it's a valid result or an error with `(if (eq? (car m) 'result) ...)` and `(if (eq? (car m) 'error) ...)`.
 
 ```text
  A box is a tag plus whatever it holds:
@@ -65,7 +65,7 @@ Conceptually, this is a box which either holds a result or an error value. We ca
 ```
 {: .diagram}
 
-There is a term that you will hear frequently in relation to applicatives (and monads): **pure** and **return**. They both mean the same thing (`return` in this context is different from the `return` we use in mainstream programming languages); they represent the interface function that take a core computational type and stuff it into a box. So, when you write `(just 5)` for the `Maybe` type, `just` is the _pure_ interface function for the `Maybe` type, i.e. `pure = just`. We will use `pure` in the rest of this post.
+There are a couple of terms that you will hear frequently in relation to applicatives (and monads): **pure** and **return**. They both mean the same thing (`return` in this context is different from the `return` we use in mainstream programming languages); they represent the interface function that take a core computational type and stuff it into a box. So, when you write `(just 5)` for the `Maybe` type, `just` is the _pure_ interface function for the `Maybe` type, i.e. `pure = just`. We will use `pure` in the rest of this post.
 
 ## Operations on Boxes
 
@@ -284,14 +284,14 @@ This implies that:
 ((fmap f) m) = (apply (just f) m)
 ```
 
-More generally, let's call the boxing operation `unit` in general, then the above rule becomes:
+More generally, let's call the boxing operation `pure` in general, then the above rule becomes:
 
 ```racket
-((fmap f) m) = (apply (unit f) m)
+((fmap f) m) = (apply (pure f) m)
 ```
 
 ```haskell
-fmap f m = unit f <*> m
+fmap f m = pure f <*> m
 ```
 
 ```text
@@ -311,9 +311,20 @@ It is important to note that a functor and an applicative are labels applied to 
 
 - **If a type is an Applicative, it is also a valid Functor**, and the **Functor use case is the single argument mapping case of the Applicative type**.
 - **If a type is a Functor, it is not necessarily an Applicative type**.
-- Applicatives require a `pure` function to exist. There can be applicative-like types without `pure` called (very creatively) **Semiapplicative**. We will discuss semiapplicatives in a follow-up post (the "laws"), but that shouldn't distract us from the core idea of applicative-like types.
+- Applicatives require a `pure` function to exist. There can be applicative-like types without `pure` called (very creatively) **Semiapplicative**. We will discuss semiapplicatives in a follow-up post, and why they are also a useful variation in their own right, but that shouldn't distract us from the core idea of applicative-like types.
 
 It is important to note that a box can contain anything, a completely unfulfilled function, a partially curried function, a concrete value, whatever. An applicative simply combines two boxes in some logical way: it is up to the writer to orchestrate the correct order of applying functions and values.
+
+<div class="callout large" markdown="1">
+
+### Characteristics of Applicatives
+- Applicatives allow for **n-ary function application on boxes**. The vanilla analog is function application. 
+- Applicatives are for creating versions of **n-ary functions which can take boxed versions of their original arguments**.
+- The arguments in an applicative chain have already been determined; thus `apply` can inspect the box structure of both sides before combining them (this is different from looking at the wrapped inner structure). Therefore, they look like function application: compare `(f a b c)` with `(Just f) <*> a <*> b <*> c` (in Haskell syntax).
+- Applicative `apply` only knows about the structure of the box; it is not allowed to know anything about the inner computational type, including what the actual computational type is.
+- Applicative types must have a sensible `pure` interface function.
+
+</div>
 
 ## Monads: Deciding which box to return
 
@@ -485,24 +496,11 @@ This is not something you could have done with a function which doesn't return a
 ```racket
 (new-apply (new-apply wrapping-divide (new-apply (new-apply wrapping-divide (measurement 2)) (measurement 3))) (measurement 5))
 ```
-A box type construction like this, where the function (which side it is depends upon the convention) takes in the core type, and returns the boxed type, and thus can control the control flow of the chain, is a **Monad**. A few points to note:
+A box type construction like this, where the function (which side it is depends upon the convention) takes in the core type, and returns the boxed type, is a **Monad**.
 
-- For monads, the combining function is called `bind`, i.e., `new-apply` by rights should be called `bind`.
-
-```haskell
-apply::f (a -> b) -> f a -> f b
-bind::f a -> (a -> f b) -> f b
-```
-In our `new-apply`, the order of application is inverted; the reason the orders of `apply` and `bind` are not the same is because of the conceptual fit we will discuss below.
+For monads, the combining function is called `bind`, i.e., `new-apply` by rights should be called `bind`.
 
 <div class="callout large" markdown="1">
-
-### Characteristics of Applicatives
-- Applicatives allow for **n-ary function application on boxes**. The vanilla analog is function application. 
-- Applicatives are for creating versions of **n-ary functions which can take boxed versions of their original arguments**.
-- The arguments in an applicative chain have already been determined; thus `apply` can inspect the box structure of both sides before combining them (this is different from looking at the wrapped inner structure). Therefore, they look like function application: compare `(f a b c)` with `(Just f) <*> a <*> b <*> c` (in Haskell syntax).
-- Applicative `apply` only knows about the structure of the box; it is not allowed to know anything about the inner computational type, including what the actual computational type is.
-- Applicative types must have a sensible `pure` interface function.
 
 ### Characteristics of Monads
 - Monads allow for **function composition over a box**.
@@ -510,7 +508,15 @@ In our `new-apply`, the order of application is inverted; the reason the orders 
 - When combining monads, the RHS box is not known until the RHS function (with the LHS core type as its input) is evaluated.
 - Monad `bind` only knows about the structure of the box; it is not allowed to know anything about the inner computational type, including what the actual computational type is.
 - Monad types must have a sensible `pure` interface function.
+
 </div>
+
+```haskell
+apply::f (a -> b) -> f a -> f b
+bind::f a -> (a -> f b) -> f b
+```
+In our `new-apply`, the order of application is inverted; the reason the orders of `apply` and `bind` are not the same is because of the conceptual fit we will discuss below.
+
 
 Monad's `bind` can inspect the left hand side fine; for the right hand side, it has to evaluate the RHS function with the core output of the LHS box. This has an important effect; if the LHS box represents an error (i.e., there is no valid core value), `bind` has nothing to pass to the RHS function, and thus has no way to evaluate the RHS function, and thus has no way to combine the LHS and RHS, and thus must necessarily abort early.
 
