@@ -219,7 +219,7 @@ As usual we write `double-measure` and plain `double-length`:
 )
 ```
 
-## Applicatives and Functors, in one go
+# Applicatives and Functors, in one go
 
 The Maybe construction we have built (we haven't explicitly declared it as a type, but the idea is the thing) is an **Applicative** type. Using `apply`, we can combine two different Maybe constructions into a single object; but the method of combination is not aware of the Maybe construction, i.e., `multiply`, `multiply3` continue to operate on the basic numbers themselves; `apply` abstracts away all the behind-the-scenes unwrapping and wrapping, so that when we use the wrapped types, the code looks very similar to the original unwrapped version, together with all the benefits of function composition through `apply`. In Haskell, `apply` looks like `<*>` and looks visually more aesthetic.
 
@@ -284,7 +284,7 @@ So far, we have considered linear straightline application of functions. Here's 
 Let's apply a `log` function onto this chain, like so:
 
 ```racket
-(define log (lambda(x) (printf "Got here with ~a\n" x) x)
+(define log (lambda(x) (printf "Got here with ~a\n" x) x))
 (apply (just log) (apply (apply (just multiply) (measurement 2)) (measurement 3)))
 ```
 This outputs:
@@ -333,17 +333,36 @@ This is great and all, but compare the type signatures of `divide` and `wrapping
 
 ```haskell
 divide::a -> a -> a
-wrapping-divide::a -> a -> f a
+wrappingDivide::a -> a -> f a
 ```
 
-We can rewrite `apply` to use `wrapping-divide`, but there's a problem; we can't write `wrapping-divide` just like `multiply`. Trace out the sequence of running `(apply (just log) (apply (apply (just multiply) (measurement 2)) (measurement 3)))`:
+We can rewrite `apply` to use `wrapping-divide`, but there's a problem; we can't write `wrapping-divide` just like `multiply`. Trace what happens if we use `wrapping-divide` as it stands:
+
+```racket
+(apply (apply (just wrapping-divide) (measurement 6)) (measurement 3))
+(apply (just (wrapping-divide 6)) (measurement 3))
+(just ((wrapping-divide 6) 3))
+(just (just 2))
+
+(apply (apply (just wrapping-divide) (measurement 6)) (measurement 0))
+(apply (just (wrapping-divide 6)) (measurement 0))
+(just ((wrapping-divide 6) 0))
+(just nothing)
+```
+
+Ideally, we want `(just 2)` and `nothing` in the above results. To get the above to work uniformly:
+
+- Every step in `apply` must return a box. This means even the intermediate functions which are returned.
+- `apply` cannot do any wrapping itself.
+
+Trace out the sequence of running the original `(apply (just log) (apply (apply (just multiply) (measurement 2)) (measurement 3)))`:
 
 - `multiply` is wrapped (in `(just multiply)`)
 - In `apply`:
     - Unwrap `('just . multiply)` into `multiply`
     - Unwrap `('just . 2)`
     - Run `(multiply 2)`
-    - Wrap `(multiply 2)` into `('just, (multiply 2))`
+    - Wrap `(multiply 2)` into `('just . (multiply 2))`
     - Next `apply` runs
 
 Remember that `apply` always takes in a box, and returns a box. The box construction so far was being done by `apply` itself, but now the function (`wrapping-divide` in this case) will be returning the box. Thus, `apply` simply returns the result of the fully evaluated function. But that is not the onlything that needs to be wrapped in the `apply` chain. Remember that `apply` expects a wrapped `multiply`; it also expects and emits a wrapped `(multiply 2)`. Now that `apply` no longer does these things, the function needs to be responsible for returning its curried versions in boxes. That is, we need to write `wrapping-divide` like so:
@@ -381,7 +400,7 @@ This is not something you could have done with a function which doesn't return a
 A box type construction like this, where the function (which side it is, depends upon the convention) takes in the core type, and returns the boxed type, and thus can control the control flow of the chain, is a **Monad**. A few points to note:
 
 - For monads, the combining function is called `bind`, i.e., `new-apply` by rights should be called `bind`.
-- 
+
 ```haskell
 apply::f (a -> b) -> f a -> f b
 bind::f a -> (a -> f b) -> f b
@@ -393,7 +412,7 @@ In our `new-apply`, the order of application is inverted; the reason the orders 
 
 Monad's `bind` can inspect the left hand side fine; for the right hand side, it has to evaluate the RHS function with the core output of the LHS box. This has an important effect; if the LHS box represents an error (i.e., there is no valid core value), `bind` has nothing to pass to the RHS function, and thus has no way to evaluate the RHS function, and thus has no way to combine the LHS and RHS, and thus must necessarily abort early.
 
-This is one of the key reasons applicatives can continue on failure; even if LHS is a failure, the RHS, being independent and having already been evaluated, can be combined with the LHS.
+This is one of the key reasons applicatives *can* continue on failure (but don't need to); even if LHS is a failure, the RHS, being independent and having already been evaluated, can be combined with the LHS.
 
 This is a key reason why we can say that all monads are applicatives, but not all applicatives are monads, i.e., there are some applicatives which cannot be written as monads (primarily because of the **RHS >---depends upon---> LHS** dependency).
 
@@ -421,13 +440,13 @@ This is a key reason why we can say that all monads are applicatives, but not al
 
 ```
 
-## Detours through some mental models
+# Detours through some mental models
 
-**Monads are just applicatives whose mapping functions return wrapped values directly**; `bind` doesn't wrap the result itself. **As long you are not worried about statically typing**, this can be a good (if imprecise) starting point to think about relating applicatives and functors. The idea is that you can put whatever you want in the boxes; as long as you treat one side as the curried function consistently, and that side always has an appropriate curried function. side is a box with a curried function which always returns a box, you should be fine. But monads and applicatives have different use cases (though nothing prevents mixing and matching).
+**Monads are just applicatives whose mapping functions return wrapped values directly**; `bind` doesn't wrap the result itself. **As long you are not worried about statically typing**, this can be a good (if imprecise) starting point to think about relating applicatives and functors. The idea is that you can put whatever you want in the boxes; as long as you treat one side as the curried function consistently, and that side always has an appropriate curried function, you should be fine. But monads and applicatives have different use cases (though nothing prevents mixing and matching).
 
 There are lots of ways to write monads, depending upon how much of the internal plumbing you wish to expose. However, if you are using Haskell, there are specific conventions which, if followed, would make writing and using them much more pleasant.
 
-Take the following example of adding two boxed numbers:
+Take the following example of adding two boxed numbers (`maybe-bind` is the same as `new-apply` above):
 
 ```racket
 (define maybe-bind              ; boxed function, boxed argument, no rewrap
@@ -479,6 +498,10 @@ bindm::f a -> (a -> f b) -> f b
 
 Ultimately, however, this mental model is not very profitable for day-to-day work, because you will invariably use a strong type system together with a signature like `bindm` (not `maybeBind`), which dovetails with the idea of a set of sequentially dependent (necessarily 1-ary) transformations running on starting box.
 
+# Computing with monads
+
+## Independent nested monad chains
+
 It's easy to have any arbitrary branching flow using monads, without using any specialised monad type (why do we use monads then?). Let's write the **Identity Monad**, and use it to write some arbitrary interest calculation logic.
 
 ```racket
@@ -504,9 +527,9 @@ It's easy to have any arbitrary branching flow using monads, without using any s
 
 There are three independent monad chains in the above example.
 
-- The top `bind amt-i λ(amt)...` is a single step monad.
-- `(bind (bind interest-i (λ(interest)...)` is a two step monad chain triggered for the `then` part of `(if (< amt 500))`
-- The last `(bind interest-i (λ(interest)...)` is a single step monad chain which is triggered for the `else` part of `(if (< amt 500)...)`
+- The top `bind amt-i λ(amt)...` is a single step monad at the top.
+- `(bind (bind interest-i (λ(interest)...)` is a two step monad (nested under the top chain) chain triggered for the `then` part of `(if (< amt 500))`
+- The last `(bind interest-i (λ(interest)...)` is a single step monad chain (nested under the top chain) which is triggered for the `else` part of `(if (< amt 500)...)`
 
 ```racket
 (define pure-log (λ(x) (cons (λ(tail) tail) x)))
@@ -526,7 +549,16 @@ There are three independent monad chains in the above example.
 (define pure pure-log)
 (define bind bind-log)
 ```
-In the above, we have `bind` doing the logging itself; we can do better, by adding a `tell` function which emits what we ask it to, and passes any data it gets unchanged.
+
+Trying this out with the following invocation gives us:
+
+```racket
+"monads.rkt"> ((car (calculate-interest (pure 200) (pure 0.5))) '())
+'("Result was 50.0" "Result was 25.0" "Result was 25.0")
+```
+
+This will seem odd, until you realise that the logging is reflecting the structure of the `bind-log`. The messages get added after each `bind-log` has run its computation. Thus, the last message is from the outermost `bind-log`, and the first message is from the innermost `bind-log`.
+In the above, we have `bind` doing the logging itself; we'd however like to log specifically where we want, and not have `bind-log` enforce logging. We can do better, by adding a `tell` function which emits what we ask it to, and passes any data it gets unchanged. The binding function stops being responsible for logging.
 
 ```racket
 (define pure-log2 (λ(x) (cons (λ(tail) tail) x)))
@@ -569,14 +601,17 @@ In the above, we have `bind` doing the logging itself; we can do better, by addi
 )
 ```
 
-## Notes
+## Monad Transformers
+
+# Building deferred monad structures using Kleisli composition
+
+# Notes
 
 - Monad composition patterns
     - Independent monad sub-chains tied through type declarations
     - Composing monads: Monad Transformers
 - What wrapping and unwrapping looks for other applicative / functor / monads: `fmap`
 - Ordering of `>>=` and `<*>`, and their inverted `=<<` and `<**>` counterparts
-- Making the next step run / not run depending upon the result of the previous step: Monads
 - Maybe monad
 - State Monad
     - Extending the Applicative pattern: The boxed balance operator and the infinite pac-man function
