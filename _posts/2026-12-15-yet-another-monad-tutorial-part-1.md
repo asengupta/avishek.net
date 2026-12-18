@@ -9,6 +9,9 @@ draft: false
 
 _In this post, we will introduce the core ideas surrounding monads, building up from functors and applicatives. We will set up a useful (if imprecise) mental model to think about them without getting lost in the details. Instead of following canonical constructions of these ideas, we will attempt to build up intuition through elementary Lisp syntax, while deferring the static type enforcement aspects that you'd normally work with in, say, Haskell._
 
+* TOC
+{:toc}
+
 There are some caveats to be aware of before diving into the post:
 
 - I have **mixed Lisp and Haskell** freely in this post, though I have restricted Haskell syntax to only expressing type signatures. All the code is in Lisp / Scheme / Racket.
