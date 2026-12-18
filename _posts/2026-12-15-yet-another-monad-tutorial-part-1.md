@@ -14,7 +14,7 @@ _In this post, we will introduce the core ideas surrounding monads, building up 
 
 There are some caveats to be aware of before diving into the post:
 
-- I have **mixed Lisp and Haskell** freely in this post, though I have restricted Haskell syntax to only expressing type signatures. All the code is in Lisp / Scheme / Racket.
+- I have **mixed Lisp and Haskell** freely in this post, though I have restricted Haskell syntax to (mostly) expressing type signatures. All the code is in Lisp / Scheme / Racket.
 - For our work, **we will not be using static typing for example code**, preferring to work with `cons`, `car`, `cdr`, `let`, `let*`, etc. Of course, using a type system drastically reduces the kinds of errors that can occur, but I found Lisp surprisingly enjoyable because it let me express the ideas I wanted to communicate without burdening me upfront with type restrictions.
 - Most monad tutorials I've read arrive at the monad laws at one point or another. **I will not lay out all the laws explicitly** (not in Part One at least); I may mention them in passing if they fall out of the current narrative. The reason is that I want the intuition to emerge from applying these design patterns, and learning the laws themselves leads to a very mechanical interpretation which is not useful, and doesn't help retention of the idea.
 - I have included a couple of **mental models that help me understand and retain the unifying ideas** without drowning in multiple concepts. I lay those out unapologetically, in the hopes that those help with transferring the intuition that I feel is the point of this article; where applicable, I have inserted asides to note where these mnemonics do not exactly apply.
@@ -68,7 +68,7 @@ Conceptually, this is a box which either holds a result or an error value. We ca
 ```
 {: .diagram}
 
-There are a couple of terms that you will hear frequently in relation to applicatives (and monads): **pure** and **return**. They both mean the same thing (`return` in this context is different from the `return` we use in mainstream programming languages); they represent the interface function that takes a core computational type and stuff it into a box. So, when you write `(just 5)` for the `Maybe` type, `just` is the _pure_ interface function for the `Maybe` type, i.e. `pure = just`. We will use `pure` in the rest of this post.
+There are a couple of terms that you will hear frequently in relation to applicatives (and monads): **pure** and **return**. They both mean the same thing (`return` in this context is different from the `return` we use in mainstream programming languages); they represent the interface function that takes a core computational type and stuffs it into a box. So, when you write `(just 5)` for the `Maybe` type, `just` is the _pure_ interface function for the `Maybe` type, i.e. `pure = just`. We will use `pure` in the rest of this post.
 
 ## Operations on Boxes
 
@@ -497,7 +497,7 @@ For monads, the combining function is called `bind`, i.e., `new-apply` by rights
 ### Characteristics of Monads
 - Monads allow for **function composition over a box**.
 - Monads allow you to **run a sequence of transformations (1-arity unboxed functions) on a boxed value**. Each transformation can (potentially) use the core output of the previous step to determine what logic to run. This is why monad syntax in Haskell looks like a pipeline `(Just x) >>= transform_1 >>= transform_2 >>= transform_3`; compare with `(transform_3 . transform_2 . transform_1) x` (note that `transform_1` runs first in both cases, even though the plain composition has the argument order inverted).
-- When combining monads, the RHS box is not known until the RHS function (with the LHS core type as its input) is evaluated.
+- When combining monads, the RHS box is not known until the RHS function (with the LHS core typed-value as its input) is evaluated.
 - Monad `bind` only knows about the structure of the box; it is not allowed to know anything about the inner computational type, including what the actual computational type is.
 - Monad types must have a sensible `pure` interface function.
 
@@ -507,7 +507,7 @@ For monads, the combining function is called `bind`, i.e., `new-apply` by rights
 apply::f (a -> b) -> f a -> f b
 bind::f a -> (a -> f b) -> f b
 ```
-In our `new-apply`, the order of application is inverted; the reason the orders of `apply` and `bind` are not the same is because of the conceptual fit we will discuss below.
+In our `new-apply`, the order of application is inverted; the reason the orders of `apply` and `bind` are not the same is because of the conceptual fit of these constructions to their natural use cases.
 
 
 Monad's `bind` can inspect the left hand side fine; for the right hand side, it has to evaluate the RHS function with the core output of the LHS box. This has an important effect; if the LHS box represents an error (i.e., there is no valid core value), `bind` has nothing to pass to the RHS function, and thus has no way to evaluate the RHS function, and thus has no way to combine the LHS and RHS, and thus must necessarily abort early.
@@ -561,7 +561,7 @@ The idea is that you can put whatever you want in the boxes; as long as you trea
 
 There are lots of ways to write monads, depending upon how much of the internal plumbing you wish to expose. However, if you are using Haskell, there are specific conventions which, if followed, would make writing and using them much more pleasant.
 
-Take the following example of adding two boxed numbers (`maybe-bind` is the same as `new-apply` above):
+Take the following example of adding two boxed numbers (`maybe-bind` is the curried version of `new-apply` above):
 
 ```racket
 (define maybe-bind              ; boxed function, boxed argument, no rewrap
@@ -754,7 +754,7 @@ There are many use cases for monads; they are a programming pattern rather than 
 - You may have already built monadic / applicative constructions without calling them that. If you have written an in-memory data processing pipeline consisting of a bunch of functions, each feeding its result to the next, you may have written a monad already.
 - If you have accumulated the success / error results of a set of validations, you may have simulated an applicative (if the validations are independent of each other) or a monad (if each validation depends upon the result of the previous one).
 
-What do they buy you? Look at what changed between the three runs of `calculate-interest` above: nothing in `calculate-interest` itself. We only redefined `pure` and `bind`. The same business logic ran with the Identity monad and then with two different logging monads, and it picked up a log without a single change.
+What do they buy you? Look at what changed between the three runs of `calculate-interest` above: nothing in `calculate-interest` itself. We only redefined `pure`, `bind`, and `tell`. The same business logic ran with the Identity monad and then with two different logging monads, and it picked up a log without a single change.
 
 This is the main reason to use monads: **they separate what your computation does from how each step is connected to the next**. Each step only says "take this value, decide what to do, return a box". `bind` decides what "connecting to the next step" means:
 
@@ -766,16 +766,15 @@ Without monads, these concerns leak into the business logic: every step checks f
 
 The other reason is the question we asked earlier: a monad lets **each step decide what happens next, based on the result of the previous step**. The shape of an applicative computation is fixed before it runs; the shape of a monadic computation can change as values become available, like the `(if (< amt 500) ...)` in `calculate-interest`, which picks an entirely different chain depending upon the amount.
 
-We will revisit use cases for monads in the follow-up post, when we look concrete applications of monads, beyond `Maybe`.
+We will revisit use cases for monads in the follow-up post, when we look at concrete applications of monads, beyond `Maybe`.
 
 ## Up Next
 
 - Why not all Applicatives are Monads: An example
 - Computing with Monads: composing monads with Monad Transformers
 - Building deferred monad structures using Kleisli composition
-- What wrapping and unwrapping looks for other applicative / functor / monads: `fmap`
+- What wrapping and unwrapping looks like for other applicative / functor / monads: `fmap`
 - Ordering of `>>=` and `<*>`, and their inverted `=<<` and `<**>` counterparts
-- Maybe monad
 - State Monad
     - What is the box here? (It's the function, but it's not wrapping a value in the conventional sense)
     - What is the value being "encapsulated"? (HINT: It's the output of the state transformer)
