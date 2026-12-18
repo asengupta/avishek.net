@@ -379,14 +379,6 @@ What happens when we write:
 
 We get `nothing`. This is because, at the application of the RHS of `multiply`, `apply` finds that the RHS is `nothing`, and short circuits by returning `nothing` straightaway; as a result, nothing in the rest of the chain is called, including `log`. So, we have a sort of short-circuiting already present. What if we wanted to return a `nothing` from `multiply` itself? Let's rework the example to motivate this: assume we define `divide` as curried division:
 
-This is the most important question for you to answer when deciding whether to use applicatives or monads:
-
-<div class="callout large" markdown="1">
-**Question: Does each step of your transformation depend upon the result of the previous step?**
-
-If yes, you want a monad. If not, an applicative or a functor would suffice.
-</div>
-
 ```racket
 (define divide (curry /))
 ```
@@ -472,10 +464,7 @@ Remember that `apply` always takes in a box, and returns a box. The box construc
 (define wrapping-divide
     (just (λ(dividend)
         (just (λ(divisor)
-            (if (zero? divisor) nothing (just (/ dividend divisor)))
-        ))
-    ))
-)
+            (if (zero? divisor) nothing (just (/ dividend divisor))))))))
 
 (define new-apply
     (λ(fn measure)
@@ -546,6 +535,14 @@ This is a key reason why we can say that **all monads are applicatives**, but no
                    ×               so the chain has to stop
 ```
 {: .diagram}
+
+This is the most important question for you to answer when deciding whether to use applicatives or monads:
+
+<div class="callout large" markdown="1">
+**Question: Does each step of your transformation depend upon the result of the previous step?**
+
+If yes, you want a monad. If not, an applicative or a functor would suffice.
+</div>
 
 ## Relating monads and applicatives: An imprecise mental model
 
