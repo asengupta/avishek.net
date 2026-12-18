@@ -134,6 +134,6 @@ fileignoreconfig:
   checksum: c0acb88eb2071d78ac4162fd8037d1ced4330a8ff12e5cbef43d54094a2516a8
 - filename: _posts/2026-05-17-against-enclosure-software-architecture-as-political-act.md
   checksum: 9fd20e47f05b5b280ef897137d08310f666a143f097b0b17eb503911be5b52c6
-- filename: _posts/2026-12-15-yet-another-monad-tutorial.md
-  checksum: 9383a9c39477f80e4bebab518b11fbb542a0a85ac462e79cd51b4b761a98d40a
+- filename: _posts/2026-12-15-yet-another-monad-tutorial-part-1.md
+  checksum: f73606c1f84bcb7f4f2fba285582e1c57c816c3b6227667ddfef4215cbad434c
 
