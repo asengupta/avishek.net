@@ -479,22 +479,100 @@ bindm::f a -> (a -> f b) -> f b
 
 Ultimately, however, this mental model is not very profitable for day-to-day work, because you will invariably use a strong type system together with a signature like `bindm` (not `maybeBind`), which dovetails with the idea of a set of sequentially dependent (necessarily 1-ary) transformations running on starting box.
 
-It's easy to have any arbitrary branching flow using monads, without using any specialised monad type (why do we use monads then?). Let's write the **Identity Monad**.
+It's easy to have any arbitrary branching flow using monads, without using any specialised monad type (why do we use monads then?). Let's write the **Identity Monad**, and use it to write some arbitrary interest calculation logic.
 
 ```racket
 (define id (λ(x) (cons 'id x)))
 (define bind-i (λ(i f) (f (cdr i))))
 
+(define pure id)
+(define bind bind-i)
+
 (define calculate-interest
     (λ(amt-i interest-i)
-        (bind-i amt-i (λ(amt)
+        (bind amt-i (λ(amt)
             (if (< amt 500)
-                (bind-i
-                    (bind-i interest-i (λ(interest) (id (* amt (/ interest 2)))))
-                    (λ(reduced-amt) (id (/ reduced-amt 2))))
-                (bind-i interest-i (λ(interest) (id (* amt (+ (* interest 2) 10)))))
+                (bind
+                    (bind interest-i (λ(interest) (pure (* amt (/ interest 2)))))
+                    (λ(reduced-amt) (pure (/ reduced-amt 2))))
+                (bind interest-i (λ(interest) (pure (* amt (+ (* interest 2) 10)))))
             )
         ))
+    )
+)
+```
+
+There are three independent monad chains in the above example.
+
+- The top `bind amt-i λ(amt)...` is a single step monad.
+- `(bind (bind interest-i (λ(interest)...)` is a two step monad chain triggered for the `then` part of `(if (< amt 500))`
+- The last `(bind interest-i (λ(interest)...)` is a single step monad chain which is triggered for the `else` part of `(if (< amt 500)...)`
+
+```racket
+(define pure-log (λ(x) (cons (λ(tail) tail) x)))
+(define bind-log
+    (λ(i f)
+        (let* (
+                (result (f (cdr i)))
+                (bind-log-entries (λ(tail) (cons (format "Result was ~a" (cdr result)) tail)))
+                (new-log-entries (car result))
+                (previous-log-entries (car i))
+             )
+             ;; (printf "in bind...new log entries are: ~a\n" (new-log-entries '()))
+             ;; (printf "in bind...updated log entries are: ~a\n" ((λ(tail) (previous-log-entries (new-log-entries tail))) '()))
+             (cons (λ(tail) (previous-log-entries (new-log-entries (bind-log-entries tail)))) (cdr result))
+        )
+    )
+)
+
+(define pure pure-log)
+(define bind bind-log)
+```
+
+```racket
+(define pure-log2 (λ(x) (cons (λ(tail) tail) x)))
+(define bind-log2
+    (λ(i f)
+        (let* (
+                (result (f (cdr i)))
+                (new-log-entries (car result))
+                (previous-log-entries (car i))
+             )
+             ;; (printf "in bind...new log entries are: ~a\n" (new-log-entries '()))
+             ;; (printf "in bind...updated log entries are: ~a\n" ((λ(tail) (previous-log-entries (new-log-entries tail))) '()))
+             (cons (λ(tail) (previous-log-entries (new-log-entries tail))) (cdr result))
+        )
+    )
+)
+
+(define pure pure-log2)
+(define bind bind-log2)
+(define tell (λ(msg)
+                (λ(data)
+                    (cons (λ(tail) (cons msg tail)) data)
+                )
+             )
+)
+
+(define calculate-interest-logged
+    (λ(amt-i interest-i)
+        (bind 
+            (bind amt-i (tell "Entering logic..."))
+            (λ(amt)
+                (if (< amt 500)
+                    (bind
+                        (bind
+                            (bind interest-i (λ(interest) (pure (* amt (/ interest 2)))))
+                            (λ(reduced-amt) (pure (/ reduced-amt 2))))
+                        (tell "Interest rate was reduced!!")
+                    )
+                    (bind
+                        (bind interest-i (λ(interest) (pure (* amt (+ (* interest 2) 10)))))
+                        (tell "Interest was hiked!")
+                    )
+                )
+            )
+        )
     )
 )
 ```
