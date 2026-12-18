@@ -518,8 +518,6 @@ There are three independent monad chains in the above example.
                 (new-log-entries (car result))
                 (previous-log-entries (car i))
              )
-             ;; (printf "in bind...new log entries are: ~a\n" (new-log-entries '()))
-             ;; (printf "in bind...updated log entries are: ~a\n" ((λ(tail) (previous-log-entries (new-log-entries tail))) '()))
              (cons (λ(tail) (previous-log-entries (new-log-entries (bind-log-entries tail)))) (cdr result))
         )
     )
@@ -528,6 +526,7 @@ There are three independent monad chains in the above example.
 (define pure pure-log)
 (define bind bind-log)
 ```
+In the above, we have `bind` doing the logging itself; we can do better, by adding a `tell` function which emits what we ask it to, and passes any data it gets unchanged.
 
 ```racket
 (define pure-log2 (λ(x) (cons (λ(tail) tail) x)))
@@ -538,8 +537,6 @@ There are three independent monad chains in the above example.
                 (new-log-entries (car result))
                 (previous-log-entries (car i))
              )
-             ;; (printf "in bind...new log entries are: ~a\n" (new-log-entries '()))
-             ;; (printf "in bind...updated log entries are: ~a\n" ((λ(tail) (previous-log-entries (new-log-entries tail))) '()))
              (cons (λ(tail) (previous-log-entries (new-log-entries tail))) (cdr result))
         )
     )
@@ -547,12 +544,7 @@ There are three independent monad chains in the above example.
 
 (define pure pure-log2)
 (define bind bind-log2)
-(define tell (λ(msg)
-                (λ(data)
-                    (cons (λ(tail) (cons msg tail)) data)
-                )
-             )
-)
+(define tell (λ(msg) (λ(data) (cons (λ(tail) (cons msg tail)) data))))
 
 (define calculate-interest-logged
     (λ(amt-i interest-i)
