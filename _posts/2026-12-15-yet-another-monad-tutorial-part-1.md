@@ -22,7 +22,7 @@ Racket provides all the functions that we will use, with the exception of `atom?
 (define atom? (λ(x) (and (not (pair? x)) (not (null? x)))))
 ```
 
-# Boxes
+## Boxes
 
 The term "box" is a good starting point, though as we shall see, it can be a somewhat loose metaphor when we look at a more advanced monad construction like the State monad, but for our purposes, calling it a box will suffice. At some point, we will extend the definition of what it means to be a box. Intuitively, the box mentally represents a static data structure, like a tuple, list, etc., but that will not always be the case; for now, the intuitive meaning will suffice.
 These boxes all share a common characteristic: they don't really care about the type of values stored in them. Consider a strongly-typed list; it can be a list of numbers, strings, or functions. It has properties that are not dependent upon the type of the values stored inside it, like length. Here are examples of some boxes.
@@ -67,7 +67,7 @@ Conceptually, this is a box which either holds a result or an error value. We ca
 
 There is a term that you will hear frequently in relation to applicatives (and monads): **pure** and **return**. They both mean the same thing (`return` in this context is different from the `return` we use in mainstream programming languages); they represent the interface function that take a core computational type and stuff it into a box. So, when you write `(just 5)` for the `Maybe` type, `just` is the _pure_ interfacce function for the `Maybe` type, i.e. `pure = just`. We will use `pure` in the rest of this post.
 
-# Operations on Boxes
+## Operations on Boxes
 
 We will ignore terminology, and start with a simple premise: **we wish to execute functions in a fixed straightline sequence**. Consider a simple function `area`, which takes in three arguments, an operator and two numbers, and applies the operator to the numbers (in this case, we will use `multiply` for our `operator`).
 
@@ -257,7 +257,7 @@ As usual we write `double-measure` and plain `double-length`:
     (λ(n) (double n)))
 ```
 
-# Applicatives and Functors, in one go
+## Applicatives and Functors, in one go
 
 The Maybe construction we have built (we haven't explicitly declared it as a type, but the idea is the thing) is an **Applicative** type. Using `apply`, we can combine two different Maybe constructions into a single object; but the method of combination is not aware of the Maybe construction, i.e., `multiply`, `multiply3` continue to operate on the basic numbers themselves; `apply` abstracts away all the behind-the-scenes unwrapping and wrapping, so that when we use the wrapped types, the code looks very similar to the original unwrapped version, together with all the benefits of function composition through `apply`. In Haskell, `apply` looks like `<*>` and looks visually more aesthetic.
 
@@ -314,7 +314,7 @@ It is important to note that a functor and an applicative are labels applied to 
 
 It is important to note that a box can contain anything, a completely unfulfilled function, a partially curried function, a concrete value, whatever. An applicative simply combines two boxes in some logical way: it is up to the writer to orchestrate the correct order of applying functions and values.
 
-# Monads: Deciding which box to return
+## Monads: Deciding which box to return
 
 So far, we have considered linear straightline application of functions. Here's the multiplication calculation done through `apply`:
 
@@ -554,7 +554,7 @@ This is a key reason why we can say that **all monads are applicatives**, but no
 
 ```
 
-# Relating monads and applicatives: An imprecise mental model
+## Relating monads and applicatives: An imprecise mental model
 
 I initially adopted a mental model to not have to worry about the differences between applicatives and monads too much, until I got comfortable with them.
 
@@ -614,7 +614,7 @@ bindm::f a -> (a -> f b) -> f b
 
 Ultimately, however, this mental model is not very profitable for day-to-day work, because you will invariably use a strong type system together with a signature like `bindm` (not `maybeBind`), which dovetails with the idea of a set of sequentially dependent (necessarily 1-ary) transformations running on a starting box.
 
-# Computing with Monads: Independent nested monad chains
+## Computing with Monads: Independent nested monad chains
 
 It's easy to have any arbitrary branching flow using monads, without using any specialised monad type (why do we use monads then?). Let's write the **Identity Monad**, and use it to write some arbitrary interest calculation logic.
 
@@ -737,7 +737,7 @@ In the above, we have `bind` doing the logging itself; we'd however like to log 
                         (tell "Interest was hiked!")))))))
 ```
 
-# Up Next
+## Up Next
 
 - Why all Applicatives are not Monads: An example
 - Computing with Monads: composing monads with Monad Transformers
