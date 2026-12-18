@@ -65,7 +65,7 @@ Conceptually, this is a box which either holds a result or an error value. We ca
 ```
 {: .diagram}
 
-There is a term that you will hear frequently in relation to applicatives (and monads): **pure** and **return**. They both mean the same thing (`return` in this context is different from the `return` we use in mainstream programming languages); they represent the interface function that take a core computational type and stuff it into a box. So, when you write `(just 5)` for the `Maybe` type, `just` is the _pure_ interfacce function for the `Maybe` type, i.e. `pure = just`. We will use `pure` in the rest of this post.
+There is a term that you will hear frequently in relation to applicatives (and monads): **pure** and **return**. They both mean the same thing (`return` in this context is different from the `return` we use in mainstream programming languages); they represent the interface function that take a core computational type and stuff it into a box. So, when you write `(just 5)` for the `Maybe` type, `just` is the _pure_ interface function for the `Maybe` type, i.e. `pure = just`. We will use `pure` in the rest of this post.
 
 ## Operations on Boxes
 
@@ -113,7 +113,7 @@ Note the signature of the above function, it is the same as the original signatu
 area-measure::Maybe (a -> a -> a) -> Maybe a -> Maybe a -> Maybe a
 ```
 
-Even in this verbose version, there is a problem. Calling `(((area-measure (just multiply)) (measurement 5)) (measurement 10))` works, but returning `nothing` at any stage, causes computation to attempt to continue to treat `nothing` as a function, which, of course, causes program failure. Thus, something like `(((area-measure (just multiply)) (measurement (- 5))) (measurement 10))` results in failure.
+Even in this verbose version, there is a problem. Calling `(((area-measure (just multiply)) (measurement 5)) (measurement 10))` works, but returning `nothing` at any stage causes computation to attempt to continue to treat `nothing` as a function, which, of course, causes program failure. Thus, something like `(((area-measure (just multiply)) (measurement (- 5))) (measurement 10))` results in failure.
 
 But writing this out is extremely bothersome. Let's write a helper function, called `apply` (note that Racket has a built-in `apply`, so we are overriding it, but that should not be a problem for the purposes of this exercise):
 
@@ -261,7 +261,7 @@ As usual we write `double-measure` and plain `double-length`:
 
 The Maybe construction we have built (we haven't explicitly declared it as a type, but the idea is the thing) is an **Applicative** type. Using `apply`, we can combine two different Maybe constructions into a single object; but the method of combination is not aware of the Maybe construction, i.e., `multiply`, `multiply3` continue to operate on the basic numbers themselves; `apply` abstracts away all the behind-the-scenes unwrapping and wrapping, so that when we use the wrapped types, the code looks very similar to the original unwrapped version, together with all the benefits of function composition through `apply`. In Haskell, `apply` looks like `<*>` and looks visually more aesthetic.
 
-The other thing I've shown you already is a **Functor**. **Maybe** is also a functor, and it is the special case of the applicative where the arity of the mapping function is one. Take `double` and a `Maybe`, say `(just 5)`. Write a function `fmap` like so:
+The other thing I've shown you already is a **Functor**. **Maybe** is also a functor, and it is the special case of the applicative where the arity of the mapping function is one. Take `double` and a `Maybe`, say `(just 45)`. Write a function `fmap` like so:
 
 ```racket
 (define fmap
@@ -310,7 +310,8 @@ fmap f m = unit f <*> m
 It is important to note that a functor and an applicative are labels applied to types. The same type can be both a functor and an applicative. More usefully:
 
 - **If a type is an Applicative, it is also a valid Functor**, and the **Functor use case is the single argument mapping case of the Applicative type**.
-- **If a type is a Functor, it is not necessarily an Applicative type**; they can be a weaker version of Applicatives called (very creatively) **Semiapplicative**. Applicative types have an important extra requirement that we will discuss in a follow-up post (the "laws"), but that shouldn't distract us from the core idea of applicative-like types.
+- **If a type is a Functor, it is not necessarily an Applicative type**.
+- Applicatives require a `pure` function to exist. There can be applicative-like types without `pure` called (very creatively) **Semiapplicative**. We will discuss semiapplicatives in a follow-up post (the "laws"), but that shouldn't distract us from the core idea of applicative-like types.
 
 It is important to note that a box can contain anything, a completely unfulfilled function, a partially curried function, a concrete value, whatever. An applicative simply combines two boxes in some logical way: it is up to the writer to orchestrate the correct order of applying functions and values.
 
@@ -467,9 +468,7 @@ Remember that `apply` always takes in a box, and returns a box. The box construc
 
 (define new-apply
     (λ(fn measure)
-        (if (or (atom? fn) (atom? measure)) nothing ((cdr fn) (cdr measure)))
-    )
-)
+        (if (or (atom? fn) (atom? measure)) nothing ((cdr fn) (cdr measure)))))
 ```
 
 We can run the following:
@@ -486,7 +485,7 @@ This is not something you could have done with a function which doesn't return a
 ```racket
 (new-apply (new-apply wrapping-divide (new-apply (new-apply wrapping-divide (measurement 2)) (measurement 3))) (measurement 5))
 ```
-A box type construction like this, where the function (which side it is, depends upon the convention) takes in the core type, and returns the boxed type, and thus can control the control flow of the chain, is a **Monad**. A few points to note:
+A box type construction like this, where the function (which side it is depends upon the convention) takes in the core type, and returns the boxed type, and thus can control the control flow of the chain, is a **Monad**. A few points to note:
 
 - For monads, the combining function is called `bind`, i.e., `new-apply` by rights should be called `bind`.
 
@@ -497,16 +496,20 @@ bind::f a -> (a -> f b) -> f b
 In our `new-apply`, the order of application is inverted; the reason the orders of `apply` and `bind` are not the same is because of the conceptual fit we will discuss below.
 
 <div class="callout large" markdown="1">
+
 ### Characteristics of Applicatives
 - Applicatives allow for **n-ary function application on boxes**. The vanilla analog is function application. 
 - Applicatives are for creating versions of **n-ary functions which can take boxed versions of their original arguments**.
-- The arguments in an applicative chain have already been determined; thus `apply` can inspect the values of both sides before combining them. Therefore, they look like function application: compare `(f a b c)` with `(Just f) <*> a <*> b <*> c` (in Haskell syntax).
+- The arguments in an applicative chain have already been determined; thus `apply` can inspect the box structure of both sides before combining them (this is different from looking at the wrapped inner structure). Therefore, they look like function application: compare `(f a b c)` with `(Just f) <*> a <*> b <*> c` (in Haskell syntax).
 - Applicative `apply` only knows about the structure of the box; it is not allowed to know anything about the inner computational type, including what the actual computational type is.
+- Applicative types must have a sensible `pure` interface function.
+
 ### Characteristics of Monads
 - Monads allow for **function composition over a box**.
 - Monads allow you to **run a sequence of transformations (1-arity unboxed functions) on a boxed value**. Each transformation can (potentially) use the core output of the previous step to determine what logic to run. This is why monad syntax in Haskell looks like a pipeline `(Just x) >>= transform_1 >>= transform_2 >>= transform_3`; compare with `(transform_3 . transform_2 . transform_1) x` (note that `transform_1` runs first in both cases, even though the plain composition has the argument order inverted).
 - When combining monads, the RHS box is not known until the RHS function (with the LHS core type as its input) is evaluated.
 - Monad `bind` only knows about the structure of the box; it is not allowed to know anything about the inner computational type, including what the actual computational type is.
+- Monad types must have a sensible `pure` interface function.
 </div>
 
 Monad's `bind` can inspect the left hand side fine; for the right hand side, it has to evaluate the RHS function with the core output of the LHS box. This has an important effect; if the LHS box represents an error (i.e., there is no valid core value), `bind` has nothing to pass to the RHS function, and thus has no way to evaluate the RHS function, and thus has no way to combine the LHS and RHS, and thus must necessarily abort early.
@@ -538,22 +541,6 @@ This is a key reason why we can say that **all monads are applicatives**, but no
 ```
 {: .diagram}
 
-```racket
-(define nothing-if-negative
-  (λ(n)
-    (if (< n 0) nothing (just n))))
-
-(define console-maybe
-  (λ(n)
-    (printf "Got ~a\n" n)
-    (just n)))
-
-(define bindm
-  (λ(maybe whats-next)
-    (if (atom? maybe) nothing (whats-next (cdr maybe)))))
-
-```
-
 ## Relating monads and applicatives: An imprecise mental model
 
 I initially adopted a mental model to not have to worry about the differences between applicatives and monads too much, until I got comfortable with them.
@@ -561,7 +548,7 @@ I initially adopted a mental model to not have to worry about the differences be
 <div class="callout large" markdown="1">
 **Monads are just applicatives whose mapping functions return wrapped values directly**.
 - `bind` doesn't wrap the result itself.
-- **As long as you are not worried about statically typing**, this can be a good (if imprecise) starting point to think about relating applicatives and functors.
+- **As long as you are not worried about statically typing**, this can be a good (if imprecise) starting point to think about relating applicatives and monads.
 </div>
 
 The idea is that you can put whatever you want in the boxes; as long as you treat one side as the curried function consistently, and that side always has an appropriate curried function, you should be fine. But monads and applicatives have different use cases (though nothing prevents mixing and matching).
@@ -616,7 +603,7 @@ Ultimately, however, this mental model is not very profitable for day-to-day wor
 
 ## Computing with Monads: Independent nested monad chains
 
-It's easy to have any arbitrary branching flow using monads, without using any specialised monad type (why do we use monads then?). Let's write the **Identity Monad**, and use it to write some arbitrary interest calculation logic.
+It's easy to have any arbitrary branching flow using monads, without using any specialised monad type. Let's write the **Identity Monad**, and use it to write some arbitrary interest calculation logic.
 
 ```racket
 (define id (λ(x) (cons 'id x)))
@@ -638,7 +625,7 @@ It's easy to have any arbitrary branching flow using monads, without using any s
 There are three independent monad chains in the above example.
 
 - The top `bind amt-i λ(amt)...` is a single step monad at the top.
-- `(bind (bind interest-i (λ(interest)...)` is a two step monad (nested under the top chain) chain triggered for the `then` part of `(if (< amt 500))`
+- `(bind (bind interest-i (λ(interest)...)` is a two step monad chain (nested under the top chain) triggered for the `then` part of `(if (< amt 500))`
 - The last `(bind interest-i (λ(interest)...)` is a single step monad chain (nested under the top chain) which is triggered for the `else` part of `(if (< amt 500)...)`
 
 ```text
@@ -736,6 +723,15 @@ In the above, we have `bind` doing the logging itself; we'd however like to log 
                         (bind interest-i (λ(interest) (pure (* amt (+ (* interest 2) 10)))))
                         (tell "Interest was hiked!")))))))
 ```
+We can run the above and see the following:
+
+```shell
+"monads.rkt"> ((car (calculate-interest-logged (pure 200) (pure 0.5))) '())
+'("Entering logic..." "Interest rate was reduced!!")
+"monads.rkt"> ((car (calculate-interest-logged (pure 600) (pure 0.5))) '())
+'("Entering logic..." "Interest was hiked!")
+```
+## Why do we use Monads?
 
 ## Up Next
 
