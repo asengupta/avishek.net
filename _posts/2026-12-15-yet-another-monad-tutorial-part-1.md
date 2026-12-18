@@ -767,7 +767,7 @@ We will revisit use cases for monads in the follow-up post, when we look concret
 
 ## Up Next
 
-- Why all Applicatives are not Monads: An example
+- Why not all Applicatives are Monads: An example
 - Computing with Monads: composing monads with Monad Transformers
 - Building deferred monad structures using Kleisli composition
 - What wrapping and unwrapping looks for other applicative / functor / monads: `fmap`
