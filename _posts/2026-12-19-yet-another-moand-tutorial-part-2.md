@@ -1,0 +1,139 @@
+---
+title: "Yet another Monad tutorial: Part Two"
+author: avishek
+usemathjax: true
+mermaid: false
+tags: ["Monads", "Applicatives", "Functional Programming", "Kleisli compposition", "Racket", "Lisp", "Haskell"]
+draft: false
+---
+
+_In this post, we dive deeper into examples of applicatives and monads, including the State monad, which is the basis for several useful constructions. Next, we will see how to compose monads using Monad Transformers, because we might want to use properties of multiple monads on the same data. Finally, we'll ook at Kleisli composition (the fish operator `>=>`) as an alternative notation to create argument-free monad constructions._
+
+* TOC
+{:toc}
+
+## When the Box is a Function
+
+We have looked at boxes which are static containers of data. We can extend the concept to functions as boxes. The data they contain is their output, given an input. A useful box of this type (as we will see in the State monad) is a function that takes in an `S` and returns a pair `(a, S')`. `S` stands for "State". Thus, this box takes a state of type `S`, and returns two things: a new state `S'` and a result of type `a`. In this case, the core computational type that they contain is `a`, not `S`. We can write it out as:
+
+```haskell
+ST a::s -> (a, s)
+\S -> (valueFn S, stateFn S)
+```
+
+The above expresses that both the value and the new state _can_ depend upon the input state. So, both the following two lambdas are examples of State Transformers.
+
+```haskell
+ST Int::Int -> (Int, Int)
+\n -> (n, n+1)
+
+ST [String]::Int -> ([String], Int)
+\n -> (["blah"], n+5)
+```
+```text
+                   ┌─────────────────────────┐
+                   │                         │
+                   │                         │───────────▶ Value
+                   │                         │
+  State ──────────▶│    State Transformer    │
+                   │                         │
+                   │                         │───────────▶ State'
+                   │                         │
+                   └─────────────────────────┘
+```
+{: .diagram}
+ 
+This point needs to be stressed: the function is the box, not the pair, and the enclosed computational type is `a` (`Int` and `[String]` in the above examples), not the state type. The `ST a` notation emphasises this.
+
+## Combining two State Transformers
+
+Combining two state transformers will seem very similar to function composition: keep passing output state from the LHS ST to the RHS ST. There is one wrinkle though: each ST produces a pair which contains the "value" and the "new state". We already know what to do with the new state (pass it to the next ST). What to do with the LHS ST's value, and the RHS ST's value?
+
+```text
+             ┌───────────────────────┐
+             │                       │                                                            
+             │                       │──────────────────────────────────────────────────────▶ ST-1 Value
+             │                       │                                           (What to do with this??)
+  State ────▶│  State Transformer 1  │
+             │                       │  ST-1 State'
+             │                       │───────────┐   
+             │                       │           │
+             └───────────────────────┘           │
+                                                 │
+                                                 │      ┌───────────────────────┐                   
+                                                 │      │                       │                   
+                                                 │      │                       │───────────▶ ST-2 Value
+                                                 │      │                       │(What to do with this??)                 
+                                                 └─────▶│  State Transformer 2  │                   
+                                                        │                       │                   
+                                                        │                       │───────────▶ ST-2 State'
+                                                        │                       │                   
+                                                        └───────────────────────┘                   
+
+
+```
+{: .diagram}
+ 
+ ```text
+
+                    New State Transformer (composed from ST-1 and ST-2)
+         ┌───────────────────────────────────────────────────────────────────────┐
+         │                                                                       │
+         │   ┌─────────┐                                          ┌─────────┐    │
+         │   │         │                 ST-1 Value (f)           │ Combine │    │          
+         │   │         │─────────────────────────────────────────▶│         │    │
+  State ─│──▶│  ST-1   │                                          │  (f x)  │────│───────▶ New Value
+         │   │         │  ST-1 State'                             │         │    │  
+         │   │         │───────────┐                        ┌────▶│         │    │
+         │   └─────────┘           │                        │     └─────────┘    │
+         │                         │                        │                    │
+         │                         │      ┌─────────┐       │                    │ 
+         │                         │      │         │───────┘                    │
+         │                         │      │         │ ST-2 Value (x)             │
+         │                         └─────▶│  ST-2   │                            │
+         │                                │         │                            │
+         │                                │         │────────────────────────────│───────▶ ST-2 State'
+         │                                └─────────┘                            │
+         │                                                                       │
+         │                                                                       │
+         └───────────────────────────────────────────────────────────────────────┘
+
+```
+{: .diagram}
+
+The above diagram implies that the LHS ST's value must be a function; though this is not a fixed rule (the combination could combine two static data in some other way), this is a useful form to have, for now.
+
+For this composition, let's invent an operator `|*|`, so that you can run this example properly.
+ 
+```haskell
+infixl 4 |*|
+
+stf |*| stx = \s -> let (f, sf) = stf s
+                        (x, sx) = stx sf
+                    in (f x, sx)
+```
+You can try this with:
+
+```haskell
+ghci> st1 = \s -> (\x -> x * 2, s ++ ["st1-additional-state"])
+ghci> st2 = \s -> (1, s ++ ["st2-additional-state"])
+ghci> (st1 |*| st2) ["initial-state"]
+
+(2,["initial-state","st1-additional-state","st2-additional-state"])
+```
+
+```haskell
+infixl 4 |%|
+pureAcc = \bal -> (\t -> t, bal)
+deposit amt = \bal -> (\t -> "Deposited":t, bal + amt)
+withdraw amt = \bal -> (\t -> "Withdrew":t, bal - amt)
+
+stf |%| stx = \s -> let (f, sf) = stf s
+                        (x, sx) = stx sf
+                    in (\t -> (f (x t)), sx)
+```
+
+## State monad
+## Stacking monads: Monad Transformers
+## Composing functions monadically: Kleisli Composition
+
