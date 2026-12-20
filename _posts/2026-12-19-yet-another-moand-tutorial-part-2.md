@@ -74,6 +74,13 @@ Combining two state transformers will seem very similar to function composition:
 ```
 {: .diagram}
  
+Let's think about this for a minute. Our aim is to create a new, composite state tranformer which has the same interface, i.e., one state input, an output pair consisting of `(value, outputState)`. We have already piped the output state of "State Transformer 1" to "State Transformer 2". How do we combine the values of ST-1 and ST-2?
+
+As it turns out, there are multiple ways in which we could do it:
+
+- If both values are static data of the same type, we could combine them in some way that is reasonable for their data types, eg: `++` for lists, or some arithmetic operation for numbers. Then, it is not a State Monoid, instead of a State Applicative.
+- If the two values are static data of different types, there may still be some logical way of combining them, One intuitive way to do that is when the LHS value is a function. In that case we can apply the LHS `f` to RHS `x` to get `f x` as the value of the composite state transformer. The diagram below shows this idea. Since function application is the canonical requirement for the type to be an applicative, this is the **State Applicative** type.
+
  ```text
 
                     New State Transformer (composed from ST-1 and ST-2)
@@ -101,8 +108,7 @@ Combining two state transformers will seem very similar to function composition:
 ```
 {: .diagram}
 
-The above diagram implies that the LHS ST's value must be a function; though this is not a fixed rule (the combination could combine two static data in some other way), this is a useful form to have, for now.
-
+## Example: State Monoid
 For this composition, let's invent an operator `|*|`, so that you can run this example properly.
  
 ```haskell
@@ -124,15 +130,17 @@ ghci> (st1 |*| st2) ["initial-state"]
 
 ```haskell
 infixl 4 |%|
-pureAcc = \bal -> (\t -> t, bal)
-deposit amt = \bal -> (\t -> "Deposited":t, bal + amt)
-withdraw amt = \bal -> (\t -> "Withdrew":t, bal - amt)
+pureAcc = \bal -> ([], bal)
+deposit amt = \bal -> (["Deposited"], bal + amt)
+withdraw amt = \bal -> (["Withdrew"], bal - amt)
 
 stf |%| stx = \s -> let (f, sf) = stf s
                         (x, sx) = stx sf
-                    in (\t -> (f (x t)), sx)
+                    in (f ++ x, sx)
 ```
 
+## Example: Finite State Applicatives
+## Example: Infinite State Applicatives
 ## State monad
 ## Stacking monads: Monad Transformers
 ## Composing functions monadically: Kleisli Composition

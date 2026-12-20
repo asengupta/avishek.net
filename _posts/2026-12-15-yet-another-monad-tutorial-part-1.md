@@ -329,6 +329,11 @@ It is important to note that a box can contain anything, a completely unfulfille
 
 </div>
 
+## Aside: Monoids
+
+In the mathematical sense, an applicative requires combination of the LHS and RHS (in `apply`) to be function application. However, nothing prevents us from redefining `apply` to combine them in a different way.
+In that case, when all the types are same, i.e., `<*>::f a -> f a -> f a`, it's no longer an Applicative, but a **Monoid**. The distinction isn't worth worrying about for now.
+
 ## Monads: Deciding which box to return
 
 So far, we have considered linear straightline application of functions. Here's the multiplication calculation done through `apply`:
