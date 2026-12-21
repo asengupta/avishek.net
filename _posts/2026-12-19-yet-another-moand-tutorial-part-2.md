@@ -12,6 +12,52 @@ _In this post, we dive deeper into examples of applicatives and monads, includin
 * TOC
 {:toc}
 
+## FAQ: Is Applicative's <*> associative?
+
+The short answer is no.
+Associativity is the property saying that:
+
+```haskell
+ma <*> (mb <*> mc) = (ma <*> mb) <*> mc
+```
+
+Remember the vanilla analog of the applicative `mf <*> ma`: it is `f a`, which is basic function application. In the basic case, `mf <*> (ma <*> mb)` translates to `f (a b)`, which doesn't make sense because `a` and `b` are both operands (there may be some type where `a` is actually a function which takes in `b`, but that is not a generally applicable fact). To cement this idea:
+
+## FAQ: Is Monadic composition (>>=) associative?
+
+The short answer is no.
+Associativity is the property saying that:
+
+```haskell
+ma >>= (fa >>= fb) = (ma >>= fa) >>= fb
+```
+
+## FAQ: Identities
+
+The first identity is where the applicative gets its name **"Monoidal Functor"**.
+
+```haskell
+mf <*> mx = mf >>= \f -> fmap f mx
+mf <*> mx = mf >>= \f -> (mx >>= \x -> pure (f x))
+fmap f mx = pure f <*> mx
+f >=> g = \x -> f x >>= g
+```
+
+## FAQ: The Functor-Applicative-Monad Ladder
+```text
+            ____Functor____
+           /               \
+     Pointed    Semiapplicative / Apply
+           \       /     \
+Monoid ◀── Applicative   Bind
+                   \     /
+                    Monad
+```
+
+## Monad / Applicative composition is always immediate, chain execution is type dependent
+
+Take the state transformer; a complete monad chain or an applicative chain can be built, but the actual execution only happens when the final composite state transformer is fed an input state.
+
 ## When the Box is a Function
 
 We have looked at boxes which are static containers of data. We can extend the concept to functions as boxes. The data they contain is their output, given an input. A useful box of this type (as we will see in the State monad) is a function that takes in an `S` and returns a pair `(a, S')`. `S` stands for "State". Thus, this box takes a state of type `S`, and returns two things: a new state `S'` and a result of type `a`. In this case, the core computational type that they contain is `a`, not `S`. We can write it out as:
@@ -78,8 +124,10 @@ Let's think about this for a minute. Our aim is to create a new, composite state
 
 As it turns out, there are multiple ways in which we could do it:
 
-- If both values are static data of the same type, we could combine them in some way that is reasonable for their data types, eg: `++` for lists, or some arithmetic operation for numbers. Then, it is not a State Monoid, instead of a State Applicative.
+- If both values are static data of the same type, we could combine them in some way that is reasonable for their data types, eg: `++` for lists, or some arithmetic operation for numbers. Then, it is a **State Monoid**, instead of a State Applicative.
 - If the two values are static data of different types, there may still be some logical way of combining them, One intuitive way to do that is when the LHS value is a function. In that case we can apply the LHS `f` to RHS `x` to get `f x` as the value of the composite state transformer. The diagram below shows this idea. Since function application is the canonical requirement for the type to be an applicative, this is the **State Applicative** type.
+
+The general pattern is that you combine boxes, and the extras get combined in a specific way; you can specify that extra combination as an independent function, using `liftA2`.
 
  ```text
 
