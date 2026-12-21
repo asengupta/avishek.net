@@ -3,11 +3,11 @@ title: "Yet another Monad tutorial: Part Two"
 author: avishek
 usemathjax: true
 mermaid: false
-tags: ["Monads", "Applicatives", "Functional Programming", "Kleisli compposition", "Racket", "Lisp", "Haskell"]
+tags: ["Monads", "Applicatives", "Functional Programming", "Kleisli composition", "Racket", "Lisp", "Haskell"]
 draft: false
 ---
 
-_In this post, we dive deeper into examples of applicatives and monads, including the State monad, which is the basis for several useful constructions. Next, we will see how to compose monads using Monad Transformers, because we might want to use properties of multiple monads on the same data. Finally, we'll ook at Kleisli composition (the fish operator `>=>`) as an alternative notation to create argument-free monad constructions._
+_In this post, we dive deeper into examples of applicatives and monads, including the State monad, which is the basis for several useful constructions. Next, we will see how to compose monads using Monad Transformers, because we might want to use properties of multiple monads on the same data. Finally, we'll look at Kleisli composition (the fish operator `>=>`) as an alternative notation to create argument-free monad constructions._
 
 * TOC
 {:toc}
@@ -63,8 +63,8 @@ Take the state transformer; a complete monad chain or an applicative chain can b
 We have looked at boxes which are static containers of data. We can extend the concept to functions as boxes. The data they contain is their output, given an input. A useful box of this type (as we will see in the State monad) is a function that takes in an `S` and returns a pair `(a, S')`. `S` stands for "State". Thus, this box takes a state of type `S`, and returns two things: a new state `S'` and a result of type `a`. In this case, the core computational type that they contain is `a`, not `S`. We can write it out as:
 
 ```haskell
-ST a::s -> (a, s)
-\S -> (valueFn S, stateFn S)
+type ST s a = s -> (a, s)
+\s -> (valueFn s, stateFn s)
 ```
 
 The above expresses that both the value and the new state _can_ depend upon the input state. So, both the following two lambdas are examples of State Transformers.
@@ -120,7 +120,7 @@ Combining two state transformers will seem very similar to function composition:
 ```
 {: .diagram}
  
-Let's think about this for a minute. Our aim is to create a new, composite state tranformer which has the same interface, i.e., one state input, an output pair consisting of `(value, outputState)`. We have already piped the output state of "State Transformer 1" to "State Transformer 2". How do we combine the values of ST-1 and ST-2?
+Let's think about this for a minute. Our aim is to create a new, composite state transformer which has the same interface, i.e., one state input, an output pair consisting of `(value, outputState)`. We have already piped the output state of "State Transformer 1" to "State Transformer 2". How do we combine the values of ST-1 and ST-2?
 
 As it turns out, there are multiple ways in which we could do it:
 
