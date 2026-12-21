@@ -29,7 +29,7 @@ The short answer is no.
 Associativity is the property saying that:
 
 ```haskell
-ma >>= (fa >>= fb) = (ma >>= fa) >>= fb
+ma >>= (fb >>= fc) = (ma >>= fb) >>= fc
 ```
 
 ## FAQ: Identities
@@ -127,7 +127,7 @@ As it turns out, there are multiple ways in which we could do it:
 - If both values are static data of the same type, we could combine them in some way that is reasonable for their data types, eg: `++` for lists, or some arithmetic operation for numbers. Then, it is a **State Monoid**, instead of a State Applicative.
 - If the two values are static data of different types, there may still be some logical way of combining them, One intuitive way to do that is when the LHS value is a function. In that case we can apply the LHS `f` to RHS `x` to get `f x` as the value of the composite state transformer. The diagram below shows this idea. Since function application is the canonical requirement for the type to be an applicative, this is the **State Applicative** type.
 
-The general pattern is that you combine boxes, and the extras get combined in a specific way; you can specify that extra combination as an independent function, using `liftA2`.
+The general pattern is that you combine boxes, and the values get combined in a specific way; you can specify that extra combination as an independent function, using `liftA2`.
 
  ```text
 
@@ -156,7 +156,6 @@ The general pattern is that you combine boxes, and the extras get combined in a 
 ```
 {: .diagram}
 
-## Example: State Monoid
 For this composition, let's invent an operator `|*|`, so that you can run this example properly.
  
 ```haskell
@@ -176,6 +175,7 @@ ghci> (st1 |*| st2) ["initial-state"]
 (2,["initial-state","st1-additional-state","st2-additional-state"])
 ```
 
+## Example: State Monoid
 ```haskell
 infixl 4 |%|
 pureAcc = \bal -> ([], bal)
