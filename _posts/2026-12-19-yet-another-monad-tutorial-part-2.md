@@ -3,11 +3,13 @@ title: "Yet another Monad tutorial: Part Two"
 author: avishek
 usemathjax: true
 mermaid: false
-tags: ["Monads", "Applicatives", "Functional Programming", "Kleisli composition", "Racket", "Lisp", "Haskell"]
+tags: ["Monads", "Applicatives", "Functional Programming", "Kleisli composition", "Haskell"]
 draft: false
 ---
 
 _In this post, we dive deeper into examples of applicatives and monads, including the State monad, which is the basis for several useful constructions. Next, we will see how to compose monads using Monad Transformers, because we might want to use properties of multiple monads on the same data. Finally, we'll look at Kleisli composition (the fish operator `>=>`) as an alternative notation to create argument-free monad constructions._
+
+Note: I will only use Haskell for this article.
 
 * TOC
 {:toc}
@@ -91,7 +93,14 @@ ST [String]::Int -> ([String], Int)
  
 This point needs to be stressed: the function is the box, not the pair, and the enclosed computational type is `a` (`Int` and `[String]` in the above examples), not the state type. The `ST a` notation emphasises this.
 
-## Combining two State Transformers
+## Creating a new State Transformer from an existing one (Functor)
+
+```haskell
+fmap g st = \s -> let (stv, sts) = st s
+                    in (g stv, sts)
+```
+
+## Combining two State Transformers in an Applicative
 
 Combining two state transformers will seem very similar to function composition: keep passing output state from the LHS ST to the RHS ST. There is one wrinkle though: each ST produces a pair which contains the "value" and the "new state". We already know what to do with the new state (pass it to the next ST). What to do with the LHS ST's value, and the RHS ST's value?
 
@@ -156,6 +165,24 @@ The general pattern is that you combine boxes, and the values get combined in a 
 ```
 {: .diagram}
 
+```haskell
+stf <*> stx = \s -> let (stfVal, stfSt) = (stf s)
+                        (stxVal, stxSt) = (stx stfSt) in
+                            (stfVal stxVal, stxSt)
+```
+
+Note that the `stx` is being treated just like a functor, so we can alternatively write:
+
+```haskell
+stf <*> stx = \s -> let (stfVal, stfSt) = (stf s) in
+                            (stfVal $ stx) stfSt
+```
+
+In the above code, `$` is `fmap`.
+
+## Combining two State Transformers in a Monad
+
+
 For this composition, let's invent an operator `|*|`, so that you can run this example properly.
  
 ```haskell
@@ -175,6 +202,7 @@ ghci> (st1 |*| st2) ["initial-state"]
 (2,["initial-state","st1-additional-state","st2-additional-state"])
 ```
 
+
 ## Example: State Monoid
 ```haskell
 infixl 4 |%|
@@ -188,7 +216,39 @@ stf |%| stx = \s -> let (f, sf) = stf s
 ```
 
 ## Example: Finite State Applicatives
-## Example: Infinite State Applicatives
+## Example: Infinite State Applicatives using recursive definitions
+```haskell
+newtype MyST s a = ST (s -> [(a, s)])
+app (ST fn) state = fn state
+
+instance Functor (MyST s) where
+  fmap g (ST fn) = ST (\inp -> case (fn inp) of
+                              [] -> []
+                              [(v, s')] -> [(g v, s')]
+                      )
+someST2 = ST (\s -> case s of
+                      0 -> []
+                      _ -> [(s, s-1)])
+dblDec = (\x -> x * 2) <$> someST2
+
+manyST st = alternative (pure (:) <*> st <*> manyST st) (pure [])
+
+instance Applicative (MyST s) where
+  pure x = ST (\s -> [(x, s)])
+  sf <*> sx = ST(\inp -> case (app sf inp) of
+                      [] -> []
+                      [(fv, fs)] -> app (fv <$> sx) fs
+                      -- [(fv, fs)] -> []
+      )
+
+alternative::(MyST s a) -> (MyST s a) -> (MyST s a)
+alternative lhs rhs = ST (\inp ->
+                              case (app lhs inp) of
+                                [] -> app rhs inp
+                                res -> res
+                         )
+```
+
 ## State monad
 ## Stacking monads: Monad Transformers
 ## Composing functions monadically: Kleisli Composition
