@@ -93,7 +93,7 @@ ST [String]::Int -> ([String], Int)
  
 This point needs to be stressed: the function is the box, not the pair, and the enclosed computational type is `a` (`Int` and `[String]` in the above examples), not the state type. The `ST a` notation emphasises this.
 
-## Wrapping a State Transformer (Functor)
+## Decorating a State Transformer (Functor)
 
 ```haskell
 fmap g st = \s -> let (stv, sts) = st s
@@ -125,9 +125,10 @@ State ────│────────────▶│  Transformer │
           └─────────────────────────────────────────────────────────┘                     
                                                                                      
  ```                                                                                                    
+{: .diagram}
 
 
-## Combining two State Transformers in an Applicative
+## Applicatively combining two State Transformers
 
 Combining two state transformers will seem very similar to function composition: keep passing output state from the LHS ST to the RHS ST. There is one wrinkle though: each ST produces a pair which contains the "value" and the "new state". We already know what to do with the new state (pass it to the next ST). What to do with the LHS ST's value, and the RHS ST's value?
 
@@ -228,7 +229,7 @@ ghci> (st1 |*| st2) ["initial-state"]
 
 ```
 
-## Combining two State Transformers in a Monad
+## Monadically combining two State Transformers
 
 
  
@@ -237,14 +238,16 @@ ghci> (st1 |*| st2) ["initial-state"]
 
                     New State Transformer (composed from ST-1 and ST-2)            
          ┌────────────────────────────────────────────────────────────────────────┐
+         │                                                                        │
          │                            ┌─────┐                                     │
          │  f ───────────────────────▶│     │                                     │
+         │                            │     │                                     │
          │   ┌─────────┐              │  $  │─────────────────▶ (f st1Value)      │
          │   │         │  st1Value    │     │                   ┌─────────┐       │          
          │   │         │─────────────▶│     │                   │         │───────│───────▶ New Value
   State ─│──▶│  ST-1   │              └─────┘                   │         │       │
          │   │         │  st1State                              │  ST-2   │       │  
-         │   │         │───────────────────────────────────────▶│         │───────│────────▶ ST-2 State'
+         │   │         │───────────────────────────────────────▶│         │───────│───────▶ ST-2 State'
          │   └─────────┘                                        │         │       │
          │                                                      └─────────┘       │
          │                                                                        │ 
@@ -253,8 +256,7 @@ ghci> (st1 |*| st2) ["initial-state"]
          └────────────────────────────────────────────────────────────────────────┘
 
 ```
-
-
+{: .diagram}
 
 ## Example: State Monoid
 ```haskell
