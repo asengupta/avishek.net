@@ -31,7 +31,7 @@ The short answer is no.
 Associativity is the property saying that:
 
 ```haskell
-ma >>= (fb >>= fc) = (ma >>= fb) >>= fc
+ma >>= (fa >>= fb) = (ma >>= fa) >>= fb
 ```
 
 ## FAQ: Identities
@@ -56,13 +56,17 @@ Monoid ◀── Applicative   Bind
                     Monad
 ```
 
+## FAQ: Differences between the flat `>>=` chain and the `do` form
+
+`do` creates subchains (whose final result feeds back into the main chain). So `x >>= f1 >>= f2 >>= f3`. It's as if `f1` created its own independent subchain, got the result, and returned the monad, which is now fed to `f2`. Also, in this case, `f2`'s composition is not nested inside `f1`, `f3`'s composition is not nested inside `f2`, so `f3` cannot see `f1`'s inputs (which it could have if it was inside `f1`'s `do`, for instance).
+
 ## Monad / Applicative composition is always immediate, chain execution is type dependent
 
 Take the state transformer; a complete monad chain or an applicative chain can be built, but the actual execution only happens when the final composite state transformer is fed an input state.
 
 ## When the Box is a Function
 
-We have looked at boxes which are static containers of data. We can extend the concept to functions as boxes. The data they contain is their output, given an input. A useful box of this type (as we will see in the State monad) is a function that takes in an `S` and returns a pair `(a, S')`. `S` stands for "State". Thus, this box takes a state of type `S`, and returns two things: a new state `S'` and a result of type `a`. In this case, the core computational type that they contain is `a`, not `S`. We can write it out as:
+We have looked at boxes which are static containers of data. We can extend the concept to functions as boxes. The data they contain is their output, given an input. A useful box of this type (as we will see in the State monad) is a function that takes in an `S` and returns a pair `(a, S')`. `S` stands for "State". Thus, this box takes a state of type `s`, and returns two things: a new state of the same type `s` and a result of type `a`. In this case, the core computational type that they contain is `a`, not `s`. We can write it out as:
 
 ```haskell
 type ST s a = s -> (a, s)
@@ -72,12 +76,21 @@ type ST s a = s -> (a, s)
 The above expresses that both the value and the new state _can_ depend upon the input state. So, both the following two lambdas are examples of State Transformers.
 
 ```haskell
-ST Int::Int -> (Int, Int)
-\n -> (n, n+1)
+st1::ST Int Int
+st1 = \n -> (n, n+1)
 
-ST [String]::Int -> ([String], Int)
-\n -> (["blah"], n+5)
+st2::ST Int [String]
+st2 = \n -> (["blah"], n+5)
 ```
+
+The state transformer (shortened to **ST** from here on out) can compute a new state, but doesn't need to. This is the `pure` for ST:
+
+```haskell
+pure x = \s -> (x, s)
+```
+
+This ends up being a data holder for `x`, so that, when given any state `s`, emits the value `x` and the exact same state `s` unchanged.
+
 ```text
                    ┌─────────────────────────┐
                    │                         │
@@ -91,18 +104,18 @@ ST [String]::Int -> ([String], Int)
 ```
 {: .diagram}
  
-This point needs to be stressed: the function is the box, not the pair, and the enclosed computational type is `a` (`Int` and `[String]` in the above examples), not the state type. The `ST a` notation emphasises this.
+This point needs to be stressed: the function is the box, not the pair, and the enclosed computational type is `a` (`Int` and `[String]` in the above examples), not the state type. The `ST s a` notation emphasises this.
 
 ## Decorating a State Transformer (Functor)
 
 ```haskell
-fmap g st = \s -> let (stv, sts) = st s
+fmapST g st = \s -> let (stv, sts) = st s
                     in (g stv, sts)
 ```
 
 ```text                                                                                               
                                                                                                         
-                           (fmap g st) / (g <$> st)   
+                           (fmapST g st) / (g <$> st)   
           ┌─────────────────────────────────────────────────────────┐                     
           │                                                         │                     
           │                                          ┌─────────┐    │                     
@@ -162,7 +175,16 @@ Let's think about this for a minute. Our aim is to create a new, composite state
 As it turns out, there are multiple ways in which we could do it:
 
 - If both values are static data of the same type, we could combine them in some way that is reasonable for their data types, eg: `++` for lists, or some arithmetic operation for numbers. Then, it is a **State Monoid**, instead of a State Applicative.
-- If the two values are static data of different types, there may still be some logical way of combining them, One intuitive way to do that is when the LHS value is a function. In that case we can apply the LHS `f` to RHS `x` to get `f x` as the value of the composite state transformer. The diagram below shows this idea. Since function application is the canonical requirement for the type to be an applicative, this is the **State Applicative** type.
+- If the two values are static data of different types, there may still be some logical way of combining them, One intuitive way to do that is when the LHS value is a function. In that case we can apply the LHS `f` to RHS `x` to get `f x` as the value of the composite state transformer. The diagram below shows this idea. Since function application is the canonical requirement for the type to be an applicative in Haskell, this is the **State Applicative** type.
+
+Note that in the mathematical version, `fmap`'s input function makes the decision on how to combine two values; function application is only one of the options. Haskell picks function application, but generalises it to all possible ways of combining with the following idea:
+
+- Suppose you have `Just 2` and `Just 3`. Instead of forcing yourself to create the LHS as a boxed function in one go (`Just (+ 2)`), you can prepend `fmap` to get what you want, eg:
+
+```haskell
+(+) <$> Just 2 <*> Just 3
+(*) <$> Just 2 <*> Just 3
+```
 
 The general pattern is that you combine boxes, and the values get combined in a specific way; you can specify that extra combination as an independent function, using `liftA2`.
 
@@ -170,7 +192,7 @@ The general pattern is that you combine boxes, and the values get combined in a 
 
                     New State Transformer (composed from ST-1 and ST-2)            
          ┌─────────────────────────────────────────────────────────────────────────┐
-         │                                         (f <$> ST-2)                    │
+         │                                         (fmapST f ST-2)                 │
          │                            +........................................+   │
          │   ┌─────────┐              :                           ┌─────────┐  :   │
          │   │         │              :  ST-1 Value (f)           │ Combine │  :   │          
@@ -204,10 +226,8 @@ Note that the `stx` is being treated just like a functor, so we can alternativel
 
 ```haskell
 stf <*> stx = \s -> let (stfVal, stfSt) = (stf s) in
-                            (stfVal $ stx) stfSt
+                            (fmapST stfVal stx) stfSt
 ```
-
-In the above code, `$` is `fmap`.
 
 Here is some example code you can run to see it in action. For this composition, let's invent an operator `|*|`, since the actual `<*>` requires us to build instances of the `Applicative` type, and I want to show a simplified example without the type machinery.
 
@@ -232,14 +252,16 @@ ghci> (st1 |*| st2) ["initial-state"]
 ## Monadically combining two State Transformers
 
 The situation is a little different for monads, in terms of how the value of the first ST is used. Remember that in applicatives that the LHS contains a function that needs to be applied to the boxed RHS argument. The order is reversed in monads - this part is unremarkable - but the boxed function is no longer supplied directly, it is given by another bare function that uses the value of the first ST to decide what the boxed function should be. The dynamically generated boxed function then takes the state of the first box (ST in this case) to generate the value and state of the composite box (ST).
-For a state transformer, monadic composition thus looks like the following picture. In Haskell, it looks something like the following:
+In Haskell, it looks something like the following:
 
 ```haskell
 stx >>= f = \s -> let (stxValue, stxState) = stx s in
                     (f stxValue) stxState
 ```
  
- ```text
+For a state transformer, monadic composition looks like the following picture.
+
+```text
 
                     New State Transformer (composed from ST-1 and ST-2)            
          ┌────────────────────────────────────────────────────────────────────────┐
@@ -263,14 +285,23 @@ stx >>= f = \s -> let (stxValue, stxState) = stx s in
 ```
 {: .diagram}
 
-These are the primary differences between the applicative `apply` and monad `bind` operators; only the last two points apply to the state pattern.
+These are the primary differences between the applicative `apply` and monad `bind` operators; only the last two points are specific to the state pattern.
 
 - The order of the function and the argument (function -> argument in applicative `apply`, argument -> function in monadic `bind`)
 - The actual function to apply on the argument is directly given in the applicative case, and is decided by another function in the monadic case.
-- For the state applicative, the value of the LHS applicative is a function applied to the the value of the RHS applicative, to get the final value.
+- For the state applicative, the value of the LHS applicative is a function applied to the value of the RHS applicative, to get the final value.
 - For the state monad, the value of the LHS monad is used by the RHS function to decide which RHS monad to chain to the LHS monad.
 
 ## Example: State Monoid
+
+- Applicatives assume that the LHS wrapped type is always `a -> b` (a function).
+- Applicatives have to be able to work with any `a`, `b`.
+
+- Monoids assume that both LHS and RHS wrapped types are the same `a`.
+- Monoids have type-specific `combine` for combining two values of type `a` into one.
+
+Accordingly, the following is an example of a state monoid, where the custom `combine` operation is `++`.
+
 ```haskell
 infixl 4 |%|
 pureAcc = \bal -> ([], bal)
@@ -281,9 +312,95 @@ stf |%| stx = \s -> let (f, sf) = stf s
                         (x, sx) = stx sf
                     in (f ++ x, sx)
 ```
+You can run the above with:
+```haskell
+pureAcc 1000 |%| deposit 300 |%| withdraw 700 |%| withdraw 200
+```
+
+```haskell
+infixl 4 |^|
+pureAcc bal = \amt -> ([], bal + amt)
+deposit amt = \delta -> ((++ ["Deposited"]), delta + amt)
+withdraw amt = \delta -> ((++ ["Withdrew"]), delta - amt)
+
+stf |^| stx = \s -> let (f, sf) = stf s
+                        (x, sx) = stx sf
+                    in (f x, sx)
+```
+Run the above like:
+
+```haskell
+(withdraw 200 |^| (withdraw 700 |^| (deposit 300 |^| pureAcc 1000))) 0
+```
+
+```haskell
+infixl 4 |^|
+infixl 4 |%|
+loggable accST = \bal -> let (log, balance) = (accST bal) in
+                            ((log ++), balance)
+pureAcc = \bal -> ([], bal)
+deposit amt = \bal -> (["Deposited"], bal + amt)
+withdraw amt = \bal -> (["Withdrew"], bal - amt)
+
+stf |^| stx = \s -> let (f, sf) = stf s
+                        (x, sx) = stx sf
+                    in (f x, sx)
+stf |%| stx = loggable stf |^| stx
+-- Note: loggable is just fmap on accST, so you could write:
+stf |%| stx = fmap (++) stf |^| stx
+```
+
+The above starts with the data and pairwise builds up and materialises the log, and wraps it in a partial `++` in preparation for the next element in the chain. Run the above with:
+
+```haskell
+(pureAcc |%| deposit 200 |%| withdraw 30 |%| deposit 3000) 100
+```
+
+Note that this gets us to an unlimited applicative chain, with good ergonomics, thanks to the sugar provided by the `|%|` operator. This also proves that the applicative pattern is not just for applying conventional wrapped functions to wrapped arguments; the leftmost term, even if it data, can always be turned into a function by `fmap`ping a binary function onto it. The rest of it is ergonomics; the `|%|` operator is there to prevent having to explictly wrap every LHS term in an `fmap` invocation.
+
+```haskell
+infixr 4 |^|
+pureAcc = \bal -> ([], bal)
+deposit amt = \bal -> ((["Deposited"] ++), bal + amt)
+withdraw amt = \bal -> ((["Withdrew"] ++), bal - amt)
+
+stf |^| stx = \s -> let (f, sf) = stf s
+                        (x, sx) = stx sf
+                    in (f x, sx)
+```
+
+The above starts with the operations, adding logs like `["A"] ++ (["B] ++ (["C] ++ ... ++ (["Z"] + [])))`. The last `pureAcc` is a dummy which simply returns `[]` to terminate the log append chain. Run the above with:
+The important thing to know is the `infixr` expression instead of `infixl`, like in the other code so far. This changes the direction of grouping, so when you write the following:
+
+```haskell
+(deposit 200 |^| deposit 300 |^| withdraw 500 |^| pureAcc) 2000
+```
+
+the grouping, which dictates the order of evaluation is this:
+
+```haskell
+(deposit 200 |^| (deposit 300 |^| (withdraw 500 |^| pureAcc)))
+```
+
+```haskell
+infixl 4 |@|
+pureAcc bal = \log -> (bal, log)
+deposit amt = \log -> (\bal -> bal + amt, ["Deposited"] ++ log)
+withdraw amt = \log -> (\bal -> bal - amt, ["Withdrew"] ++ log)
+
+stf |@| stx = \s -> let (f, sf) = stf s
+                        (x, sx) = stx sf
+                    in (f x, sx)
+```
+You can run the above with:
+
+```haskell
+(withdraw 200 |@| (withdraw 700 |@| (deposit 300 |@| pureAcc 1000))) []
+```
 
 ## Example: Finite State Applicatives
 ## Example: Infinite State Applicatives using recursive definitions
+
 ```haskell
 newtype MyST s a = ST (s -> [(a, s)])
 app (ST fn) state = fn state
@@ -305,7 +422,6 @@ instance Applicative (MyST s) where
   sf <*> sx = ST(\inp -> case (app sf inp) of
                       [] -> []
                       [(fv, fs)] -> app (fv <$> sx) fs
-                      -- [(fv, fs)] -> []
       )
 
 alternative::(MyST s a) -> (MyST s a) -> (MyST s a)
