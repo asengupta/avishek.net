@@ -93,12 +93,39 @@ ST [String]::Int -> ([String], Int)
  
 This point needs to be stressed: the function is the box, not the pair, and the enclosed computational type is `a` (`Int` and `[String]` in the above examples), not the state type. The `ST a` notation emphasises this.
 
-## Creating a new State Transformer from an existing one (Functor)
+## Wrapping a State Transformer (Functor)
 
 ```haskell
 fmap g st = \s -> let (stv, sts) = st s
                     in (g stv, sts)
 ```
+
+```text                                                                                               
+                                                                                                        
+                           (fmap g st) / (g <$> st)   
+          ┌─────────────────────────────────────────────────────────┐                     
+          │                                                         │                     
+          │                                          ┌─────────┐    │                     
+          │                                          │ Combine │    │                     
+          │            g  ──────────────────────────▶│         │    │                     
+          │                                          │  g stv  │────│───────▶ Out Value   
+          │                                          │         │    │          (g stv)    
+          │                                    ┌────▶│         │    │                     
+          │                                    │     └─────────┘    │                     
+          │                                    │                    │                     
+          │             ┌──────────────┐       │                    │                     
+          │             │              │───────┘                    │                     
+          │             │     State    │ ST Value (stv)             │                     
+State ────│────────────▶│  Transformer │                            │                     
+          │             │              │                            │                     
+          │             │              │────────────────────────────│───────▶ Out State   
+          │             └──────────────┘                            │          (sts)      
+          │                                                         │                     
+          │                                                         │                     
+          └─────────────────────────────────────────────────────────┘                     
+                                                                                     
+ ```                                                                                                    
+
 
 ## Combining two State Transformers in an Applicative
 
@@ -140,27 +167,28 @@ The general pattern is that you combine boxes, and the values get combined in a 
 
  ```text
 
-                    New State Transformer (composed from ST-1 and ST-2)
-         ┌───────────────────────────────────────────────────────────────────────┐
-         │                                                                       │
-         │   ┌─────────┐                                          ┌─────────┐    │
-         │   │         │                 ST-1 Value (f)           │ Combine │    │          
-         │   │         │─────────────────────────────────────────▶│         │    │
-  State ─│──▶│  ST-1   │                                          │  (f x)  │────│───────▶ New Value
-         │   │         │  ST-1 State'                             │         │    │  
-         │   │         │───────────┐                        ┌────▶│         │    │
-         │   └─────────┘           │                        │     └─────────┘    │
-         │                         │                        │                    │
-         │                         │      ┌─────────┐       │                    │ 
-         │                         │      │         │───────┘                    │
-         │                         │      │         │ ST-2 Value (x)             │
-         │                         └─────▶│  ST-2   │                            │
-         │                                │         │                            │
-         │                                │         │────────────────────────────│───────▶ ST-2 State'
-         │                                └─────────┘                            │
-         │                                                                       │
-         │                                                                       │
-         └───────────────────────────────────────────────────────────────────────┘
+                    New State Transformer (composed from ST-1 and ST-2)            
+         ┌─────────────────────────────────────────────────────────────────────────┐
+         │                                         (f <$> ST-2)                    │
+         │                            +........................................+   │
+         │   ┌─────────┐              :                           ┌─────────┐  :   │
+         │   │         │              :  ST-1 Value (f)           │ Combine │  :   │          
+         │   │         │──────────────:──────────────────────────▶│         │  :   │
+  State ─│──▶│  ST-1   │              :                           │  (f x)  │──────│───────▶ New Value
+         │   │         │  ST-1 State' :                           │         │  :   │  
+         │   │         │───────────┐  :                     ┌────▶│         │  :   │
+         │   └─────────┘           │  :                     │     └─────────┘  :   │
+         │                         │  :                     │                  :   │
+         │                         │  :   ┌─────────┐       │                  :   │ 
+         │                         │  :   │         │───────┘                  :   │
+         │                         │  :   │         │ ST-2 Value (x)           :   │
+         │                         └─────▶│  ST-2   │                          :   │
+         │                            :   │         │                          :   │
+         │                            :   │         │──────────────────────────────│───────▶ ST-2 State'
+         │                            :   └─────────┘                          :   │
+         │                            +........................................+   │
+         │                                                                         │
+         └─────────────────────────────────────────────────────────────────────────┘
 
 ```
 {: .diagram}
@@ -180,11 +208,8 @@ stf <*> stx = \s -> let (stfVal, stfSt) = (stf s) in
 
 In the above code, `$` is `fmap`.
 
-## Combining two State Transformers in a Monad
+Here is some example code you can run to see it in action. For this composition, let's invent an operator `|*|`, since the actual `<*>` requires us to build instances of the `Applicative` type, and I want to show a simplified example without the type machinery.
 
-
-For this composition, let's invent an operator `|*|`, so that you can run this example properly.
- 
 ```haskell
 infixl 4 |*|
 
@@ -194,13 +219,41 @@ stf |*| stx = \s -> let (f, sf) = stf s
 ```
 You can try this with:
 
-```haskell
+```shell
 ghci> st1 = \s -> (\x -> x * 2, s ++ ["st1-additional-state"])
 ghci> st2 = \s -> (1, s ++ ["st2-additional-state"])
 ghci> (st1 |*| st2) ["initial-state"]
 
 (2,["initial-state","st1-additional-state","st2-additional-state"])
+
 ```
+
+## Combining two State Transformers in a Monad
+
+
+ 
+ 
+ ```text
+
+                    New State Transformer (composed from ST-1 and ST-2)            
+         ┌────────────────────────────────────────────────────────────────────────┐
+         │                            ┌─────┐                                     │
+         │  f ───────────────────────▶│     │                                     │
+         │   ┌─────────┐              │  $  │─────────────────▶ (f st1Value)      │
+         │   │         │  st1Value    │     │                   ┌─────────┐       │          
+         │   │         │─────────────▶│     │                   │         │───────│───────▶ New Value
+  State ─│──▶│  ST-1   │              └─────┘                   │         │       │
+         │   │         │  st1State                              │  ST-2   │       │  
+         │   │         │───────────────────────────────────────▶│         │───────│────────▶ ST-2 State'
+         │   └─────────┘                                        │         │       │
+         │                                                      └─────────┘       │
+         │                                                                        │ 
+         │                                                                        │
+         │                                                                        │
+         └────────────────────────────────────────────────────────────────────────┘
+
+```
+
 
 
 ## Example: State Monoid
