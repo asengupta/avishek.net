@@ -231,8 +231,13 @@ ghci> (st1 |*| st2) ["initial-state"]
 
 ## Monadically combining two State Transformers
 
+The situation is a little different for monads, in terms of how the value of the first ST is used. Remember that in applicatives that the LHS contains a function that needs to be applied to the boxed RHS argument. The order is reversed in monads - this part is unremarkable - but the boxed function is no longer supplied directly, it is given by another bare function that uses the value of the first ST to decide what the boxed function should be. The dynamically generated boxed function then takes the state of the first box (ST in this case) to generate the value and state of the composite box (ST).
+For a state transformer, monadic composition thus looks like the following picture. In Haskell, it looks something like the following:
 
- 
+```haskell
+stx >>= f = \s -> let (stxValue, stxState) = stx s in
+                    (f stxValue) stxState
+```
  
  ```text
 
@@ -257,6 +262,13 @@ ghci> (st1 |*| st2) ["initial-state"]
 
 ```
 {: .diagram}
+
+These are the primary differences between the applicative `apply` and monad `bind` operators; only the last two points apply to the state pattern.
+
+- The order of the function and the argument (function -> argument in applicative `apply`, argument -> function in monadic `bind`)
+- The actual function to apply on the argument is directly given in the applicative case, and is decided by another function in the monadic case.
+- For the state applicative, the value of the LHS applicative is a function applied to the the value of the RHS applicative, to get the final value.
+- For the state monad, the value of the LHS monad is used by the RHS function to decide which RHS monad to chain to the LHS monad.
 
 ## Example: State Monoid
 ```haskell
