@@ -254,6 +254,7 @@ These are the primary differences between the applicative `apply` and monad `bin
 ## Bank Balance example: Applicative variations on a theme
 
 We will look at a few ways to write an applicative chain based on the above definition of applicative composition of state transformers. This will also give us the opportunity to look at potentially multiple representations of the domain, and how different ways of putting these blocks together can affect what we can or cannot do.
+For the example, we will exercise a toy bank balance account, which we can only deposit to or withdraw from. Every operation adds a log entry. The amount will simply be represented as a number. For design purposes, we will represent each operation (deposit / withdrawal) as a state transformer. Each version will make a choice about what the value and state channels carry.
 
 ### Version 1: Accumulating deltas
 
@@ -381,6 +382,7 @@ Characteristics of this version are:
 - The balance is now given as input to the composite state transformer, instead of the delta.
 - The balance is now part of the state at each step; each step now has the opportunity to inspect the balance and (potentially) run logic conditional on that balance.
 - The order of changes to the balance is from left to right, i.e., the leftmost balance change is applied first.
+- The log-prepending functions are carried along in the value channel.
 - Like Version 1, each step's log entry is prepended to the log of the rest of the chain, building up `["A"] ++ (["B"] ++ (["C"] ++ ... ++ (["Z"] ++ [])))`; so the entries appear in chain order.
 - The last `pureAcc` no longer has the actual balance. It signifies termination of the chain.
     - Like before, it returns `[]` as the value to terminate the log append chain.
