@@ -78,7 +78,7 @@ Monoid ◀── Applicative   Bind
 
 Take the state transformer; a complete monad chain or an applicative chain can be built, but the actual execution only happens when the final composite state transformer is fed an input state.
 
-## When the Box is a Function
+## State Transformer: When the Box is a Function
 
 We have looked at boxes which are static containers of data. We can extend the concept to functions as boxes. The data they contain is their output, given an input. A useful box of this type (as we will see in the State monad) is a function that takes in an `S` and returns a pair `(a, S')`. `S` stands for "State". Thus, this box takes a state of type `s`, and returns two things: a new state of the same type `s` and a result of type `a`. In this case, the core computational type that they contain is `a`, not `s`. We can write it out as:
 
@@ -331,7 +331,7 @@ You can run the above with:
 (pureAcc |%| deposit 300 |%| withdraw 700 |%| withdraw 200) 1000
 ```
 
-## Applicative variations on a theme
+## Bank Balance example: Applicative variations on a theme
 
 ```haskell
 infixl 4 |^|
