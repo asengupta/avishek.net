@@ -254,7 +254,8 @@ These are the primary differences between the applicative `apply` and monad `bin
 ## Bank Balance example: Applicative variations on a theme
 
 We will look at a few ways to write an applicative chain based on the above definition of applicative composition of state transformers. This will also give us the opportunity to look at potentially multiple representations of the domain, and how different ways of putting these blocks together can affect what we can or cannot do.
-For the example, we will exercise a toy bank account, which we can only deposit to or withdraw from. Every operation adds a log entry. The bank balance and the deposit / withdrawal amounts will be represented as simple number. For design purposes, we will represent each operation (deposit / withdrawal) as a state transformer. Each version will make a choice about what the value and state channels carry.
+
+For our example, we will exercise a toy bank account, which we can only deposit to or withdraw from. Every operation adds a log entry. The bank balance and the deposit / withdrawal amounts will be represented as simple numbers. For design purposes, we will represent each operation (deposit / withdrawal) as a state transformer. Each version will make a choice about what the value and state channels carry.
 
 ### Version 1: Accumulating deltas
 
@@ -606,5 +607,5 @@ Note that the chain does not stop at the first failure; once a failure is reache
 
 The most rewarding way of understanding how all the wiring works, is to grab a pen and paper, and sketch out the wiring, and then trace how data flows through a given execution, assuming a particular input. It immediately gives you a sense of what fires before, what fires after. Even though I've traced out quite a bit to make the explanations more lucid, nothing beats trying it out yourself; it internalises some of the ideas that mere reading cannot.
 
-[Part 3]({% post_url 2026-12-19-yet-another-monad-tutorial-part-3 %}) will cover using an `alternative` to build recursive applicative chains, the State Monoid, the Kleisli operator, the functor / applicative / monad laws, Monad Transformers, and several FAQs based on doubts and confusion that I myself encountered when learning this topic.
+Part 3 (coming soon) will cover using an `alternative` to build recursive applicative chains, the State Monoid, the Kleisli operator, the functor / applicative / monad laws, Monad Transformers, and several FAQs based on doubts and confusion that I myself encountered when learning this topic.
 
