@@ -136,7 +136,7 @@ fileignoreconfig:
   checksum: 9fd20e47f05b5b280ef897137d08310f666a143f097b0b17eb503911be5b52c6
 - filename: _posts/2026-12-15-yet-another-monad-tutorial-part-1.md
   checksum: 0024cae2dc58edf539d446a7302465dde567435927654382255ac675e56767b1
-- filename: _posts/2026-12-19-yet-another-moand-tutorial-part-2.md
-  checksum: 59de8533723193a753665d8242a3db05b0329c914eb64fab85615c0b2ad55846
+- filename: _posts/2026-12-19-yet-another-monad-tutorial-part-2.md
+  checksum: 5e603e26b72f38628f1929084e7351e9202542a80a4fc5c629763ba57d7ac9ed
 
 

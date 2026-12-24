@@ -20,10 +20,17 @@ The short answer is no.
 Associativity is the property saying that:
 
 ```haskell
-ma <*> (mb <*> mc) = (ma <*> mb) <*> mc
+(mf <*> ma) <*> mb = mf <*> (ma <*> mb)
 ```
 
-Remember the vanilla analog of the applicative `mf <*> ma`: it is `f a`, which is basic function application. In the basic case, `mf <*> (ma <*> mb)` translates to `f (a b)`, which doesn't make sense because `a` and `b` are both operands (there may be some type where `a` is actually a function which takes in `b`, but that is not a generally applicable fact). To cement this idea:
+Remember the vanilla analog of the applicative `mf <*> ma`: it is `f a`, which is basic function application. In the basic case, `mf <*> (ma <*> mb)` translates to `f (a b)`, which doesn't make sense because `a` and `b` are both operands (there may be some type where `a` is actually a function which takes in `b`, but that is not a generally applicable fact).
+
+Assume that the first two terms are wrapped functions instead, and only the third one is data. Then, does it hold?
+The answer is no, but another form holds:
+
+```haskell
+mf <*> (mg <*> ma) = ((.) <$> mf <*> mg) <*> ma
+```
 
 ## FAQ: Is Monadic composition (>>=) associative?
 
@@ -31,7 +38,14 @@ The short answer is no.
 Associativity is the property saying that:
 
 ```haskell
-ma >>= (fa >>= fb) = (ma >>= fa) >>= fb
+(ma >>= fa) >>= fb = ma >>= (fa >>= fb)
+```
+
+What does hold is:
+
+```haskell
+(ma >>= fa) >>= fb = ma >>= (fa >=> fb)
+(ma >>= fa) >>= fb = ma >>= (\a -> fa a >>= fb)
 ```
 
 ## FAQ: Identities
@@ -141,7 +155,7 @@ State ────│────────────▶│  Transformer │
 {: .diagram}
 
 
-## Applicatively combining two State Transformers
+## State Applicative: Applicatively combining two State Transformers
 
 Combining two state transformers will seem very similar to function composition: keep passing output state from the LHS ST to the RHS ST. There is one wrinkle though: each ST produces a pair which contains the "value" and the "new state". We already know what to do with the new state (pass it to the next ST). What to do with the LHS ST's value, and the RHS ST's value?
 
@@ -249,7 +263,7 @@ ghci> (st1 |*| st2) ["initial-state"]
 
 ```
 
-## Monadically combining two State Transformers
+## State Monad: Monadically combining two State Transformers
 
 The situation is a little different for monads, in terms of how the value of the first ST is used. Remember that in applicatives that the LHS contains a function that needs to be applied to the boxed RHS argument. The order is reversed in monads - this part is unremarkable - but the boxed function is no longer supplied directly, it is given by another bare function that uses the value of the first ST to decide what the boxed function should be. The dynamically generated boxed function then takes the state of the first box (ST in this case) to generate the value and state of the composite box (ST).
 In Haskell, it looks something like the following:
@@ -314,8 +328,10 @@ stf |%| stx = \s -> let (f, sf) = stf s
 ```
 You can run the above with:
 ```haskell
-pureAcc 1000 |%| deposit 300 |%| withdraw 700 |%| withdraw 200
+(pureAcc |%| deposit 300 |%| withdraw 700 |%| withdraw 200) 1000
 ```
+
+## Applicative variations on a theme
 
 ```haskell
 infixl 4 |^|
@@ -347,7 +363,13 @@ stf |^| stx = \s -> let (f, sf) = stf s
                     in (f x, sx)
 stf |%| stx = loggable stf |^| stx
 -- Note: loggable is just fmap on accST, so you could write:
-stf |%| stx = fmap (++) stf |^| stx
+stf |%| stx = fmapST (++) stf |^| stx
+```
+
+Note that `loggable` is just `fmap` on `accST`, so you could write:
+
+```haskell
+stf |%| stx = fmapST (++) stf |^| stx
 ```
 
 The above starts with the data and pairwise builds up and materialises the log, and wraps it in a partial `++` in preparation for the next element in the chain. Run the above with:
@@ -356,7 +378,7 @@ The above starts with the data and pairwise builds up and materialises the log, 
 (pureAcc |%| deposit 200 |%| withdraw 30 |%| deposit 3000) 100
 ```
 
-Note that this gets us to an unlimited applicative chain, with good ergonomics, thanks to the sugar provided by the `|%|` operator. This also proves that the applicative pattern is not just for applying conventional wrapped functions to wrapped arguments; the leftmost term, even if it data, can always be turned into a function by `fmap`ping a binary function onto it. The rest of it is ergonomics; the `|%|` operator is there to prevent having to explictly wrap every LHS term in an `fmap` invocation.
+Note that this gets us to an unlimited applicative chain, with good ergonomics, thanks to the sugar provided by the `|%|` operator. This also proves that the applicative pattern is not just for applying conventional wrapped functions to wrapped arguments; the leftmost term, even if it is data, can always be turned into a function by `fmap`ping a binary function onto it. The rest of it is ergonomics; the `|%|` operator is there to prevent having to explictly wrap every LHS term in an `fmap` invocation.
 
 ```haskell
 infixr 4 |^|
@@ -369,7 +391,7 @@ stf |^| stx = \s -> let (f, sf) = stf s
                     in (f x, sx)
 ```
 
-The above starts with the operations, adding logs like `["A"] ++ (["B] ++ (["C] ++ ... ++ (["Z"] + [])))`. The last `pureAcc` is a dummy which simply returns `[]` to terminate the log append chain. Run the above with:
+The above starts with the operations, adding logs like `["A"] ++ (["B] ++ (["C"] ++ ... ++ (["Z"] ++ [])))`. The last `pureAcc` is a dummy which simply returns `[]` to terminate the log append chain.
 The important thing to know is the `infixr` expression instead of `infixl`, like in the other code so far. This changes the direction of grouping, so when you write the following:
 
 ```haskell
@@ -399,6 +421,41 @@ You can run the above with:
 ```
 
 ## Example: Finite State Applicatives
+
+This is an example of how to do validation while logging errors, and not stopping till all validations have run. The difference between this and Haskell's standard `Validation` is that this one uses a State Transformer for kicks, while Haskell's uses a simple sum type for the applicative type.
+
+```haskell
+data MyOutcome t = MySuccess t | MyFailure String
+  deriving Show
+
+data Person = Person String Int deriving Show
+
+type ValidationST t = [String] -> (MyOutcome t, [String])
+checkName::String -> ValidationST String
+checkName name = \log -> case name of
+                          "" -> (MyFailure "name cannot be empty", log ++ ["name cannot be empty"])
+                          name -> (MySuccess name, log)
+
+checkAge::Int -> ValidationST Int
+checkAge age log
+                | age < 18 = (MyFailure "Cannot be less than 18", log ++ ["cannot be less than 18"])
+                | otherwise = (MySuccess age, log)
+purePerson p = \x -> (MySuccess p, x)
+
+infixl 4 <%>
+(<%>)::ValidationST (attrRight -> attrFinal) -> ValidationST attrRight -> ValidationST attrFinal
+stp <%> stx = (\log -> let (vp, sp) = stp log
+                           (vx, sx) = stx sp in
+                                          case (vp, vx) of
+                                            (MySuccess f, MySuccess x) -> (MySuccess (f x), sx)
+                                            (MyFailure f, MySuccess _) -> (MyFailure f, sx)
+                                            (MySuccess _, MyFailure f) -> (MyFailure f, sx)
+                                            (MyFailure _, MyFailure f) -> (MyFailure f, sx)
+                           )
+
+o = purePerson Person <%> checkName "Mojo" <%> checkAge 10
+
+```
 ## Example: Infinite State Applicatives using recursive definitions
 
 ```haskell
@@ -432,7 +489,46 @@ alternative lhs rhs = ST (\inp ->
                          )
 ```
 
-## State monad
-## Stacking monads: Monad Transformers
+## Why some Applicatives cannot be Monads
+## Why some Functors cannot be Applicatives
 ## Composing functions monadically: Kleisli Composition
+
+Monadic composition assumes that the left side is the data that will undergo a transformation decided by the right hand side function. Let's write a fictitious `bind` to derive an alternative way of composing a monad chain.
+
+Note that I call this definition of `bind` fictitious because real implementations have cases where they directly return a monad representing failure or alternatives, without unwrapping. The intuition still holds, however.
+
+```haskell
+unwrap::m a -> a
+bindu::(m a -> a) -> m a -> (a -> m b) -> m b
+bindu unwrap ma f = f (unwrap ma)
+
+bind::m a -> (a -> m b) -> m b
+bind = bindu <some-unwrap-function>
+```
+
+Armed with this generic definition of bind, we can follow the chain of reasoning as below (note that the below has valid Haskell expressions, but isn't straight up compilable in GHC; it is more of a derivation):
+
+```haskell
+(>>=)::m a -> (a -> m b) -> m b
+ma >>= f >>= g = bind ma f >>= g
+= f (unwrap ma) >>= g
+= f a >>= g
+= (\x -> f x >>= g) a
+= (f >=> g) a
+```
+
+where `>=>` is the **"fish"** operator, or the **Kleisli compositor**, defined as:
+
+```haskell
+(>=>)::(a -> m b) -> (b -> m c) -> (a -> m c)
+f >=> g = \x -> f x >>= g
+```
+
+This allows us to use `>=>` to create a monad chain absent the initial data argument, so that this construction can be passed around freely before use; when the argument is provided, the following points hold:
+
+- The argument doesn't need to be boxed into a monad: the bare value suffices. 
+- The argument is passed in as simple function application, i.e., `(f >=> g) x`, not monadic composition.
+- If you have access to the value as a monad already, you can simply write: `ma >>= \x -> (f >=> g) x`
+
+## The Laws
 
