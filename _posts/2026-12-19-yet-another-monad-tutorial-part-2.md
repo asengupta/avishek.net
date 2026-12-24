@@ -285,7 +285,7 @@ it would group it as:
 
 which would be an error in the very first grouping, because the application assumes that the left side of the value is a function (eg, `(++ ["Deposited"])`) and the right side is plain data, like `[]` in the case of `pureAcc 1000`. Thus, the left associativity forces us to explicitly group our application chain. The order of evaluation is still still left-to-right; the infix setting determines which operands a function gets applied on.
 
-If we wanted a version without the explicit grouping, we can switch to right associativity, with `infixr 4 |^`. It is important to note that the grouping does not affect the order in which these are evaluated; Haskell uses lazy evaluation, so it only evaluates what is needed; so it always attempts to evaluate the outermost expressions first: that starts with the outermost |^|, which first needs its left operand, `withdraw 200`.
+If we wanted a version without the explicit grouping, we can switch to right associativity, with `infixr 4 |^|`. It is important to note that the grouping does not affect the order in which these are evaluated; Haskell uses lazy evaluation, so it only evaluates what is needed; so it always attempts to evaluate the outermost expressions first: that starts with the outermost `|^|`, which first needs its left operand, `withdraw 200`.
 
 ### Version 2
 
@@ -308,21 +308,102 @@ Run the above with the following:
 (deposit 200 |^| deposit 300 |^| withdraw 500 |^| pureAcc) 2000
 ```
 
+The wiring for the above looks like this:
+
+```text
+                                                                                                                 ┌─────┐
+                       ┌────────────────────────────────────────────────────────────────────────────────────────▶│ f x │─────▶ ["Deposited","Deposited","Withdrew"] (Out Value)
+                       │                                                                                         └─────┘
+                       │                                                                                            ▲
+                       │                                                                                            │ ["Deposited","Withdrew"]
+                       │                                                                                         ┌─────┐
+                       │                              ┌─────────────────────────────────────────────────────────▶│ f x │
+                       │                              │                                                          └─────┘
+                       │                              │                                                             ▲
+                       │                              │                                                             │ ["Withdrew"]
+                       │                              │                                                          ┌─────┐
+                       │                              │                              ┌──────────────────────────▶│ f x │
+                       │                              │                              │                           └─────┘
+                       │                              │                              │                              ▲
+                       │                              │                              │                              │
+                       │ (["Deposited"] ++)           │ (["Deposited"] ++)           │ (["Withdrew"] ++)            │ []
+       ┌─────────────┐ │              ┌─────────────┐ │              ┌─────────────┐ │              ┌─────────────┐ │
+       │ deposit 200 │─┘              │ deposit 300 │─┘              │withdraw 500 │─┘              │   pureAcc   │─┘
+       │  bal + 200  │                │  bal + 300  │                │  bal - 500  │                │     bal     │
+2000──▶│             │───────────────▶│             │───────────────▶│             │───────────────▶│             │─────▶ 2000 (Out State)
+       └─────────────┘  2200          └─────────────┘  2500          └─────────────┘  2000          └─────────────┘
+```
+{: .diagram}
+
+![Version 2 wiring, with composite state transformers](/assets/images/monad-tutorial-part-2-version-2-wiring.svg)
+
 Characteristics of this version are:
 
+- The balance is now given as input to the composite state transformer, instead of the delta.
 - The balance is now part of the state at each step; each step now has the opportunity to inspect the balance and (potentially) run logic conditional on that balance.
+- The order of changes to the balance is from left to right, i.e., the leftmost balance change is applied first.
 - Like Version 1, the above code starts with the operations, adding logs like `["A"] ++ (["B"] ++ (["C"] ++ ... ++ (["Z"] ++ [])))`.
 - The last `pureAcc` no longer has the actual balance. It signifies termination of the chain.
     - Like before, it returns `[]` as the value to terminate the log append chain.
     - It returns the balance as was given to it, because it does not perform any balance changes itself.
 
-### Version 3
+### Version 3: An operator for ergonomics
+
+We can make a modification to the above to improve the ergonomics of adding to the log. Instead of requiring every step ST to return a log-prepending function, we can let each step just return a plain single-element list containing the log entry they have added. The question then is how to convert the LHS ST's value into a function before applying it to the RHS log list. That is, we have (this is not valid Haskell syntax):
+
+```haskell
+LHS = \bal -> (["Deposited"], bal + 200)
+RHS = \bal -> ([], bal)
+```
+and we want to turn LHS into `LHS = \bal -> ((["Deposited"] ++), bal + 200)` without modifying the code directly.
+
+Functors to the rescue. We have already seen `fmapST`:
+
+```haskell
+fmapST g st = \s -> let (stv, sts) = st s
+                    in (g stv, sts)
+```
+
+We can express the desired transformation like so:
+
+```haskell
+(fmapST (++) stf) |^| stx
+```
+
+Note, if you were using the built-in `Functor` and `Applicative` types, you'd just write `(++) <$> stf <*> stx`.
+Anyway, our chain now looks like (formatted for readability):
+
+```haskell
+(
+    (fmapST (++) (
+                    (fmapST (++) (
+                                    (fmapST (++) (deposit 200)
+                                    ) |^| deposit 300
+                                 )
+                    ) |^| withdraw 500
+                 )
+    ) |^| pureAcc
+) 2000
+```
+
+But this is ugly! Let's define another operator `|%|` as:
+
+```haskell
+stf |%| stx = fmapST (++) stf |^| stx
+```
+
+Now we can rewrite our chain cleanly again with this new operator:
+
+```haskell
+(deposit 200 |%| deposit 300 |%| withdraw 500 |%| pureAcc) 2000
+```
+
+The final code then looks like:
 
 ```haskell
 infixl 4 |^|
 infixl 4 |%|
-loggable accST = \bal -> let (log, balance) = (accST bal) in
-                            ((log ++), balance)
+
 pureAcc = \bal -> ([], bal)
 deposit amt = \bal -> (["Deposited"], bal + amt)
 withdraw amt = \bal -> (["Withdrew"], bal - amt)
@@ -330,27 +411,48 @@ withdraw amt = \bal -> (["Withdrew"], bal - amt)
 stf |^| stx = \s -> let (f, sf) = stf s
                         (x, sx) = stx sf
                     in (f x, sx)
-stf |%| stx = loggable stf |^| stx
+stf |%| stx = (fmapST (++) stf) |^| stx
 ```
 
-Note that `loggable` is just `fmap` on `accST`, so you could write:
+The wiring for `(deposit 200 |%| deposit 300 |%| withdraw 500 |%| pureAcc) 2000` looks like this. Compare it with Version 2: the state wiring is identical, but the value combinations are mirrored, building up from the left instead of the right. Each combination node first `fmap`s `(++)` onto the value of the composite ST built so far, and then applies the result.
 
-```haskell
-stf |%| stx = fmapST (++) stf |^| stx
+```text
+                                                                                                   ┌──────────┐
+                                                                                      ┌───────────▶│fmap (++) │─────▶ ["Deposited","Deposited","Withdrew"] (Out Value)
+                                                                                      │            │ then f x │
+                                                                                      │            └──────────┘
+                                                 ["Deposited","Deposited","Withdrew"] │                 ▲
+                                                                        ┌──────────┐  │                 │
+                                                           ┌───────────▶│fmap (++) │──┘                 │
+                                                           │            │ then f x │                    │
+                                                           │            └──────────┘                    │
+                                 ["Deposited","Deposited"] │                 ▲                          │
+                                             ┌──────────┐  │                 │                          │
+                       ┌────────────────────▶│fmap (++) │──┘                 │                          │
+                       │                     │ then f x │                    │                          │
+                       │                     └──────────┘                    │                          │
+                       │                          ▲                          │                          │
+                       │ ["Deposited"]            │ ["Deposited"]            │ ["Withdrew"]             │ []
+       ┌─────────────┐ │          ┌─────────────┐ │          ┌─────────────┐ │          ┌─────────────┐ │
+       │ deposit 200 │─┘          │ deposit 300 │─┘          │withdraw 500 │─┘          │   pureAcc   │─┘
+       │  bal + 200  │  2200      │  bal + 300  │  2500      │  bal - 500  │  2000      │     bal     │
+2000──▶│             │───────────▶│             │───────────▶│             │───────────▶│             │─────▶ 2000 (Out State)
+       └─────────────┘            └─────────────┘            └─────────────┘            └─────────────┘
 ```
+{: .diagram}
 
-The above starts with the data and pairwise builds up and materialises the log, and wraps it in a partial `++` in preparation for the next element in the chain. Run the above with:
+![Version 3 wiring, with composite state transformers](/assets/images/monad-tutorial-part-2-version-3-wiring.svg)
 
-```haskell
-(pureAcc |%| deposit 200 |%| withdraw 30 |%| deposit 3000) 100
-```
+Note that we flipped the associativity of the `|^|` back to `infixl` without any ill-effects; in fact we can give it `infixl` or `infixr`, and either would work. This is because the `infixl` grouping of the `|%|` operator forces the top level associativity. Inside the `|%|` operator, there is only one `|^|` operator, so associativity does not matter. The top level grouping by `|%|` forces piecemeal application of `|^|` so that `infixl` / `infixr` setting of the `|^|` does not matter anymore.
 
-Note that this gets us to an unlimited applicative chain, with good ergonomics, thanks to the sugar provided by the `|%|` operator. This also proves that the applicative pattern is not just for applying conventional wrapped functions to wrapped arguments; the leftmost term, even if it is data, can always be turned into a function by `fmap`ping a binary function onto it. The rest of it is ergonomics; the `|%|` operator is there to prevent having to explictly wrap every LHS term in an `fmap` invocation.
+Note that this gets us to an unlimited applicative chain, with good ergonomics, thanks to the sugar provided by the `|%|` operator. The above examples also prove that the applicative pattern is not just for applying conventional wrapped functions to wrapped arguments; the leftmost term, even if it is data, can always be turned into a function by `fmap`ping a binary function onto it. The rest of it is ergonomics; the `|%|` operator is there to prevent having to explicitly wrap every LHS term in an `fmap` invocation.
 
 ### Version 4
 
+For the final version, we will flip the roles of value and state, i.e., value will now contain the running bank balance, and state will contain the aggregated log.
+
 ```haskell
-infixl 4 |@|
+infixr 4 |@|
 pureAcc bal = \log -> (bal, log)
 deposit amt = \log -> (\bal -> bal + amt, ["Deposited"] ++ log)
 withdraw amt = \log -> (\bal -> bal - amt, ["Withdrew"] ++ log)
@@ -365,162 +467,41 @@ You can run the above with:
 (withdraw 200 |@| (withdraw 700 |@| (deposit 300 |@| pureAcc 1000))) []
 ```
 
-## Finite State Applicatives
+The wiring for the above looks like this:
 
-This is an example of how to do validation while logging errors, and not stopping till all validations have run. The difference between this and Haskell's standard `Validation` is that this one uses a State Transformer for kicks, while Haskell's uses a simple sum type for the applicative type.
-
-```haskell
-data MyOutcome t = MySuccess t | MyFailure String
-  deriving Show
-
-data Person = Person String Int deriving Show
-
-type ValidationST t = [String] -> (MyOutcome t, [String])
-checkName::String -> ValidationST String
-checkName name = \log -> case name of
-                          "" -> (MyFailure "name cannot be empty", log ++ ["name cannot be empty"])
-                          name -> (MySuccess name, log)
-
-checkAge::Int -> ValidationST Int
-checkAge age log
-                | age < 18 = (MyFailure "Cannot be less than 18", log ++ ["cannot be less than 18"])
-                | otherwise = (MySuccess age, log)
-purePerson p = \x -> (MySuccess p, x)
-
-infixl 4 <%>
-(<%>)::ValidationST (attrRight -> attrFinal) -> ValidationST attrRight -> ValidationST attrFinal
-stp <%> stx = (\log -> let (vp, sp) = stp log
-                           (vx, sx) = stx sp in
-                                          case (vp, vx) of
-                                            (MySuccess f, MySuccess x) -> (MySuccess (f x), sx)
-                                            (MyFailure f, MySuccess _) -> (MyFailure f, sx)
-                                            (MySuccess _, MyFailure f) -> (MyFailure f, sx)
-                                            (MyFailure _, MyFailure f) -> (MyFailure f, sx)
-                           )
-
-o = purePerson Person <%> checkName "Mojo" <%> checkAge 10
-
-```
-## Infinite State Applicatives using recursive definitions
-
-```haskell
-newtype MyST s a = ST (s -> [(a, s)])
-app (ST fn) state = fn state
-
-instance Functor (MyST s) where
-  fmap g (ST fn) = ST (\inp -> case (fn inp) of
-                              [] -> []
-                              [(v, s')] -> [(g v, s')]
-                      )
-someST2 = ST (\s -> case s of
-                      0 -> []
-                      _ -> [(s, s-1)])
-dblDec = (\x -> x * 2) <$> someST2
-
-manyST st = alternative (pure (:) <*> st <*> manyST st) (pure [])
-
-instance Applicative (MyST s) where
-  pure x = ST (\s -> [(x, s)])
-  sf <*> sx = ST(\inp -> case (app sf inp) of
-                      [] -> []
-                      [(fv, fs)] -> app (fv <$> sx) fs
-      )
-
-alternative::(MyST s a) -> (MyST s a) -> (MyST s a)
-alternative lhs rhs = ST (\inp ->
-                              case (app lhs inp) of
-                                [] -> app rhs inp
-                                res -> res
-                         )
-```
-
-## State Monoid
-
-- Applicatives assume that the LHS wrapped type is always `a -> b` (a function).
-- Applicatives have to be able to work with any `a`, `b`.
-
-- Monoids assume that both LHS and RHS wrapped types are the same `a`.
-- Monoids have type-specific `combine` for combining two values of type `a` into one.
-
-Accordingly, the following is an example of a state monoid, where the custom `combine` operation is `++`.
-
-```haskell
-infixl 4 |%|
-pureAcc = \bal -> ([], bal)
-deposit amt = \bal -> (["Deposited"], bal + amt)
-withdraw amt = \bal -> (["Withdrew"], bal - amt)
-
-stf |%| stx = \s -> let (f, sf) = stf s
-                        (x, sx) = stx sf
-                    in (f ++ x, sx)
-```
-You can run the above with:
-```haskell
-(pureAcc |%| deposit 300 |%| withdraw 700 |%| withdraw 200) 1000
-```
-
-## FAQ: Is Applicative's <*> associative?
-
-The short answer is no.
-Associativity is the property saying that:
-
-```haskell
-(mf <*> ma) <*> mb = mf <*> (ma <*> mb)
-```
-
-Remember the vanilla analog of the applicative `mf <*> ma`: it is `f a`, which is basic function application. In the basic case, `mf <*> (ma <*> mb)` translates to `f (a b)`, which doesn't make sense because `a` and `b` are both operands (there may be some type where `a` is actually a function which takes in `b`, but that is not a generally applicable fact).
-
-Assume that the first two terms are wrapped functions instead, and only the third one is data. Then, does it hold?
-The answer is no, but another form holds:
-
-```haskell
-mf <*> (mg <*> ma) = ((.) <$> mf <*> mg) <*> ma
-```
-
-## FAQ: Is Monadic composition (>>=) associative?
-
-The short answer is no.
-Associativity is the property saying that:
-
-```haskell
-(ma >>= fa) >>= fb = ma >>= (fa >>= fb)
-```
-
-What does hold is:
-
-```haskell
-(ma >>= fa) >>= fb = ma >>= (fa >=> fb)
-(ma >>= fa) >>= fb = ma >>= (\a -> fa a >>= fb)
-```
-
-## FAQ: Identities
-
-The first identity is where the applicative gets its name **"Monoidal Functor"**.
-
-```haskell
-mf <*> mx = mf >>= \f -> fmap f mx
-mf <*> mx = mf >>= \f -> (mx >>= \x -> pure (f x))
-fmap f mx = pure f <*> mx
-f >=> g = \x -> f x >>= g
-```
-
-## FAQ: The Functor-Applicative-Monad Ladder
 ```text
-            ____Functor____
-           /               \
-     Pointed    Semiapplicative / Apply
-           \       /     \
-Monoid ◀── Applicative   Bind
-                   \     /
-                    Monad
+                                                                                                               ┌─────┐
+                     ┌────────────────────────────────────────────────────────────────────────────────────────▶│ f x │─────▶ 400 (Out Value)
+                     │                                                                                         └─────┘
+                     │                                                                                            ▲
+                     │                                                                                            │ 600
+                     │                                                                                         ┌─────┐
+                     │                              ┌─────────────────────────────────────────────────────────▶│ f x │
+                     │                              │                                                          └─────┘
+                     │                              │                                                             ▲
+                     │                              │                                                             │ 1300
+                     │                              │                                                          ┌─────┐
+                     │                              │                              ┌──────────────────────────▶│ f x │
+                     │                              │                              │                           └─────┘
+                     │                              │                              │                              ▲
+                     │                              │                              │                              │
+                     │ (-200)                       │ (-700)                       │ (+300)                       │ 1000
+     ┌─────────────┐ │              ┌─────────────┐ │              ┌─────────────┐ │              ┌─────────────┐ │
+     │withdraw 200 │─┘              │withdraw 700 │─┘              │ deposit 300 │─┘              │pureAcc 1000 │─┘
+     │["Withdrew"] │                │["Withdrew"] │                │["Deposited"]│                │             │
+[]──▶│   ++ log    │───────────────▶│   ++ log    │───────────────▶│   ++ log    │───────────────▶│     log     │─────▶ ["Deposited",
+     └─────────────┘  ["Withdrew"]  └─────────────┘  ["Withdrew",  └─────────────┘  ["Deposited", └─────────────┘        "Withdrew",
+                                                      "Withdrew"]                    "Withdrew",                         "Withdrew"]
+                                                                                     "Withdrew"]                        (Out State)
 ```
+{: .diagram}
 
-## FAQ: Differences between the flat `>>=` chain and the `do` form
+![Version 4 wiring, with composite state transformers](/assets/images/monad-tutorial-part-2-version-4-wiring.svg)
 
-`do` creates subchains (whose final result feeds back into the main chain). So `x >>= f1 >>= f2 >>= f3`. It's as if `f1` created its own independent subchain, got the result, and returned the monad, which is now fed to `f2`. Also, in this case, `f2`'s composition is not nested inside `f1`, `f3`'s composition is not nested inside `f2`, so `f3` cannot see `f1`'s inputs (which it could have if it was inside `f1`'s `do`, for instance).
+Characteristics of this version are:
 
-## Monad / Applicative composition is always immediate, chain execution is type dependent
-
-Take the state transformer; a complete monad chain or an applicative chain can be built, but the actual execution only happens when the final composite state transformer is fed an input state.
-
+- Each step sees the balance after the steps to its right. `withdraw 200` gets the balance after `deposit 300` and `withdraw 700` have been applied (in that order), which is the reverse of the chain order.
+- The logs would have been added in reverse order if they were being appended to the previous logs. This is because log appending happens in chain order, but at the time of log appending, the balance update logic hasn't run yet (the calculation happens outside the ST). Prepending the log entry makes the order of the log entries match the order of balance updates.
+- This design is rather inflexible. Even though this forms an applicative chain, the value channel is used up by the bank balance. In state transformers, the value channel has the flexible type, to allow for different types of results to be returned by the ST. We lose that flexibility here.
+- The balance cannot affect the log, because they are not inside the same lambda. In the previous versions, the LHS functions only job is to add log entries, the ST itself runs the operations and decides both the amount to emit and the log entry to emit at the same time.
 
