@@ -254,7 +254,7 @@ These are the primary differences between the applicative `apply` and monad `bin
 ## Bank Balance example: Applicative variations on a theme
 
 We will look at a few ways to write an applicative chain based on the above definition of applicative composition of state transformers. This will also give us the opportunity to look at potentially multiple representations of the domain, and how different ways of putting these blocks together can affect what we can or cannot do.
-For the example, we will exercise a toy bank balance account, which we can only deposit to or withdraw from. Every operation adds a log entry. The amount will simply be represented as a number. For design purposes, we will represent each operation (deposit / withdrawal) as a state transformer. Each version will make a choice about what the value and state channels carry.
+For the example, we will exercise a toy bank account, which we can only deposit to or withdraw from. Every operation adds a log entry. The bank balance and the deposit / withdrawal amounts will be represented as simple number. For design purposes, we will represent each operation (deposit / withdrawal) as a state transformer. Each version will make a choice about what the value and state channels carry.
 
 ### Version 1: Accumulating deltas
 

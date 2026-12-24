@@ -4,7 +4,8 @@ author: avishek
 usemathjax: true
 mermaid: false
 tags: ["Monads", "Applicatives", "Functional Programming", "Haskell"]
-draft: false
+draft: true
+published: false
 ---
 
 _In this post, we continue with more State-based constructions: an applicative which uses recursive definitions to keep applying a State Transformer until it fails, and a State Monoid to contrast with the State Applicative. We'll then address some frequently asked questions about associativity, identities, the Functor-Applicative-Monad ladder, and how `do` differs from a flat `>>=` chain, and look at why some applicatives cannot be monads, and why some functors cannot be applicatives. Next, we'll look at Kleisli composition (the fish operator `>=>`) as an alternative notation to create argument-free monad constructions, and the laws that monads obey. Finally, we will see how to compose monads using Monad Transformers, because we might want to use properties of multiple monads on the same data._
