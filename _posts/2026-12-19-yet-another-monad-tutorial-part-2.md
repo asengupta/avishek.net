@@ -3,11 +3,13 @@ title: "Yet another Monad tutorial: Part Two"
 author: avishek
 usemathjax: true
 mermaid: false
-tags: ["Monads", "Applicatives", "Functional Programming", "Kleisli composition", "Haskell"]
+tags: ["Monads", "Applicatives", "Functional Programming", "Haskell"]
 draft: false
 ---
 
 _In this post, we dive deeper into applicatives and monads through the State Transformer, where the box is no longer a static container, but a function from a state to a value and a new state. We will build up its Functor, Applicative, and Monad instances. Then, we'll work through a running bank balance example in four variations, each wiring the same applicative chain differently: what the state carries, what the value carries, and how operator associativity groups the chain all affect what each step can and cannot do._
+
+This is the second part of a series. [Part 1]({% post_url 2026-12-15-yet-another-monad-tutorial-part-1 %}) built up an intuition for functors, applicatives, and monads using elementary Lisp syntax; here, we put those ideas to work on state transformers.
 
 Note: I will use only Haskell for this article.
 
@@ -16,10 +18,15 @@ Note: I will use only Haskell for this article.
 
 ## State Transformer: When the Box is a Function
 
-We have looked at boxes which are static containers of data. We can extend the concept to functions as boxes. The data they contain is their output, given an input. A useful box of this type (as we will see in the State monad) is a function that takes in an `S` and returns a pair `(a, S')`. `S` stands for "State". Thus, this box takes a state of type `s`, and returns two things: a new state of the same type `s` and a result of type `a`. In this case, the core computational type that they contain is `a`, not `s`. We can write it out as:
+We have looked at boxes which are static containers of data. We can extend the concept to functions as boxes. The data they contain is their output, given an input. A useful box of this type (as we will see in the State monad) is a function that takes in an `s` and returns a pair `(a, s')`. `s` stands for "State". Thus, this box takes a state of type `s`, and returns two things: a new state of the same type `s` and a result of type `a`. In this case, the core computational type that they contain is `a`, not `s`. We can write it out as:
 
 ```haskell
 type ST s a = s -> (a, s)
+```
+
+Any ST then has the following shape, where `valueFn` and `stateFn` are placeholders for whatever computes the value and the new state:
+
+```haskell
 \s -> (valueFn s, stateFn s)
 ```
 
@@ -39,7 +46,7 @@ The state transformer (shortened to **ST** from here on out) can compute a new s
 pure x = \s -> (x, s)
 ```
 
-This ends up being a data holder for `x`, so that, when given any state `s`, emits the value `x` and the exact same state `s` unchanged.
+This ends up being a data holder for `x` which, when given any state `s`, emits the value `x` and the exact same state `s` unchanged.
 
 ```text
                    ┌─────────────────────────┐
@@ -125,7 +132,7 @@ Let's think about this for a minute. Our aim is to create a new, composite state
 As it turns out, there are multiple ways in which we could do it:
 
 - If both values are static data of the same type, we could combine them in some way that is reasonable for their data types, eg: `++` for lists, or some arithmetic operation for numbers. Then, it is a **State Monoid**, instead of a State Applicative.
-- If the two values are static data of different types, there may still be some logical way of combining them, One intuitive way to do that is when the LHS value is a function. In that case we can apply the LHS `f` to RHS `x` to get `f x` as the value of the composite state transformer. The diagram below shows this idea. Since function application is the canonical requirement for the type to be an applicative in Haskell, this is the **State Applicative** type.
+- If the two values are static data of different types, there may still be some logical way of combining them. One intuitive way to do that is when the LHS value is a function. In that case we can apply the LHS `f` to RHS `x` to get `f x` as the value of the composite state transformer. The diagram below shows this idea. Since function application is the canonical requirement for the type to be an applicative in Haskell, this is the **State Applicative** type.
 
 Note that in the mathematical version, `fmap`'s input function makes the decision on how to combine two values; function application is only one of the options. Haskell picks function application, but generalises it to all possible ways of combining with the following idea:
 
@@ -201,7 +208,7 @@ ghci> (st1 |*| st2) ["initial-state"]
 
 ## State Monad: Monadically combining two State Transformers
 
-The situation is a little different for monads, in terms of how the value of the first ST is used. Remember that in applicatives that the LHS contains a function that needs to be applied to the boxed RHS argument. The order is reversed in monads - this part is unremarkable - but the boxed function is no longer supplied directly, it is given by another bare function that uses the value of the first ST to decide what the boxed function should be. The dynamically generated boxed function then takes the state of the first box (ST in this case) to generate the value and state of the composite box (ST).
+The situation is a little different for monads, in terms of how the value of the first ST is used. Remember that in applicatives, the LHS contains a function that needs to be applied to the boxed RHS argument. The order is reversed in monads - this part is unremarkable - but the boxed function is no longer supplied directly, it is given by another bare function that uses the value of the first ST to decide what the boxed function should be. The dynamically generated boxed function then takes the state of the first box (ST in this case) to generate the value and state of the composite box (ST).
 In Haskell, it looks something like the following:
 
 ```haskell
@@ -292,6 +299,7 @@ The wiring for the above looks like this:
 {: .diagram}
 
 [![Version 1 wiring, with composite state transformers](/assets/images/monad-tutorial-part-2-version-1-wiring.svg){: style="max-width: 100%; height: auto;"}](/assets/images/monad-tutorial-part-2-version-1-wiring.svg){: target="_blank" title="Click to open full size"}
+
 Characteristics of the above code are:
 
 - The state is the continuously updating delta change (sum total of inflows and outflows) to the bank balance.
@@ -300,7 +308,7 @@ Characteristics of the above code are:
 - The delta is applied to the actual bank account balance in the last step, where `pureAcc 1000` is the last step.
 - None of the update steps are aware of the current running balance of the account, and thus cannot run any logic which depends upon the actual balance of the account, eg: "Do not withdraw if the balance is below a certain threshold". This is a disadvantage.
 
-The `infixl` designator plays an important role. It means that the operator `|^|` is left associative, i.e., when there are no brackets for explicit grouping, the language groups pairs from the left first. So, if I were write:
+The `infixl` designator plays an important role. It means that the operator `|^|` is left associative, i.e., when there are no brackets for explicit grouping, the language groups pairs from the left first. So, if I were to write:
 
 ```haskell
 (withdraw 200 |^| withdraw 700 |^| deposit 300 |^| pureAcc 1000) 0
@@ -312,9 +320,9 @@ it would group it as:
 (((withdraw 200 |^| withdraw 700) |^| deposit 300) |^| pureAcc 1000) 0
 ```
 
-which would be an error in the very first grouping, because the application assumes that the left side of the value is a function (eg, `(++ ["Deposited"])`) and the right side is plain data, like `[]` in the case of `pureAcc 1000`. Thus, the left associativity forces us to explicitly group our application chain. The order of evaluation is still still left-to-right; the infix setting determines which operands a function gets applied on.
+which would be an error in the very first grouping, because the application assumes that the left side of the value is a function (eg, `(["Deposited"] ++)`) and the right side is plain data, like `[]` in the case of `pureAcc 1000`. Thus, the left associativity forces us to explicitly group our application chain. The order of evaluation is still left-to-right; the infix setting determines which operands a function gets applied on.
 
-If we wanted a version without the explicit grouping, we can switch to right associativity, with `infixr 4 |^|`. It is important to note that the grouping does not affect the order in which these are evaluated; Haskell uses lazy evaluation, so it only evaluates what is needed; so it always attempts to evaluate the outermost expressions first: that starts with the outermost `|^|`, which first needs its left operand, `withdraw 200`.
+If we wanted a version without the explicit grouping, we can switch to right associativity, with `infixr 4 |^|`. It is important to note that the grouping does not change the order in which state flows through the chain: `|^|` always feeds the output state of its LHS ST into its RHS ST, so state always flows left to right. What the grouping does change is how the values are combined. As for when things are actually computed, Haskell uses lazy evaluation, so it only evaluates what is needed, starting from the outermost expression: that is the outermost `|^|`, which first needs its left operand, `withdraw 200`.
 
 ### Version 2: Threading running balance through state transformers
 
@@ -371,7 +379,7 @@ Characteristics of this version are:
 - The balance is now given as input to the composite state transformer, instead of the delta.
 - The balance is now part of the state at each step; each step now has the opportunity to inspect the balance and (potentially) run logic conditional on that balance.
 - The order of changes to the balance is from left to right, i.e., the leftmost balance change is applied first.
-- Like Version 1, the above code starts with the operations, adding logs like `["A"] ++ (["B"] ++ (["C"] ++ ... ++ (["Z"] ++ [])))`.
+- Like Version 1, each step's log entry is prepended to the log of the rest of the chain, building up `["A"] ++ (["B"] ++ (["C"] ++ ... ++ (["Z"] ++ [])))`; so the entries appear in chain order.
 - The last `pureAcc` no longer has the actual balance. It signifies termination of the chain.
     - Like before, it returns `[]` as the value to terminate the log append chain.
     - It returns the balance as was given to it, because it does not perform any balance changes itself.
@@ -493,8 +501,10 @@ stf |@| stx = \s -> let (f, sf) = stf s
 You can run the above with:
 
 ```haskell
-(withdraw 200 |@| (withdraw 700 |@| (deposit 300 |@| pureAcc 1000))) []
+(withdraw 200 |@| withdraw 700 |@| deposit 300 |@| pureAcc 1000) []
 ```
+
+Since `|@|` is declared `infixr`, this groups as `withdraw 200 |@| (withdraw 700 |@| (deposit 300 |@| pureAcc 1000))`, so we do not need the explicit brackets that Version 1 needed.
 
 The wiring for the above looks like this:
 
@@ -532,11 +542,11 @@ Characteristics of this version are:
 - Each step sees the balance after the steps to its right. `withdraw 200` gets the balance after `deposit 300` and `withdraw 700` have been applied (in that order), which is the reverse of the chain order.
 - The logs would have been added in reverse order if they were being appended to the previous logs. This is because log appending happens in chain order, but at the time of log appending, the balance update logic hasn't run yet (the calculation happens outside the ST). Prepending the log entry makes the order of the log entries match the order of balance updates.
 - This design is rather inflexible. Even though this forms an applicative chain, the value channel is used up by the bank balance. In state transformers, the value channel has the flexible type, to allow for different types of results to be returned by the ST. We lose that flexibility here.
-- The balance cannot affect the log, because they are not inside the same lambda. In the previous versions, the LHS functions only job is to add log entries, the ST itself runs the operations and decides both the amount to emit and the log entry to emit at the same time.
+- The balance cannot affect the log, because they are not inside the same lambda. In the previous versions, the LHS function's only job is to add log entries, the ST itself runs the operations and decides both the amount to emit and the log entry to emit at the same time.
 
 ## Conclusion, and Hints for Understanding
 
 The most rewarding way of understanding how all the wiring works, is to grab a pen and paper, and sketch out the wiring, and then trace how data flows through a given execution, assuming a particular input. It immediately gives you a sense of what fires before, what fires after. Even though I've traced out quite a bit to make the explanations more lucid, nothing beats trying it out yourself; it internalises some of the ideas that mere reading cannot.
 
-Part 3 will cover another use case for applicatives (validation), using an `alternative` to build recursive applicative chains, the Kleisli operator, and several FAQs based on doubts and confusion that I myself encountered when learning this topic.
+[Part 3]({% post_url 2026-12-19-yet-another-monad-tutorial-part-3 %}) will cover another use case for applicatives (validation), using an `alternative` to build recursive applicative chains, the State Monoid, the Kleisli operator, the monad laws, Monad Transformers, and several FAQs based on doubts and confusion that I myself encountered when learning this topic.
 
