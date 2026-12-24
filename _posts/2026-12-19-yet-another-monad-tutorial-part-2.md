@@ -7,13 +7,15 @@ tags: ["Monads", "Applicatives", "Functional Programming", "Haskell"]
 draft: false
 ---
 
-_In this post, we dive deeper into applicatives and monads through the State Transformer, where the box is no longer a static container, but a function from a state to a value and a new state. We will build up its Functor, Applicative, and Monad instances. Then, we'll work through a running bank balance example in four variations, each wiring the same applicative chain differently: what the state carries, what the value carries, and how operator associativity groups the chain all affect what each step can and cannot do. Finally, we will use a State Applicative to run a set of validations which accumulate errors in a log, instead of stopping at the first failure._
+_In this post, we dive deeper into applicatives and monads through the State Transformer, where the box is no longer a static container, but a function from a state to a value and a new state. We will build up its functor, applicative, and monad versions from scratch. Then, we'll work through a running bank balance example in four variations, each wiring the same applicative chain differently: what the state carries, what the value carries, and how operator associativity groups the chain all affect what each step can and cannot do. Finally, we will use a State Applicative to run a set of validations which accumulate errors in a log, instead of stopping at the first failure._
 
 This is the second part of a series. [Part 1]({% post_url 2026-12-15-yet-another-monad-tutorial-part-1 %}) built up an intuition for functors, applicatives, and monads using elementary Lisp syntax; here, we put those ideas to work on state transformers.
 
 **Note: I will use only Haskell for this article.**
 
 **Note: I have deliberately named all bound arguments in the interests of clarity and explicitness.**
+
+**Note: I have deliberately not built instances of the standard Functor, Applicative, and Monad typeclasses in this post to cut out some of the clutter, and force ourselves to write things from scratch.**
 
 * TOC
 {:toc}
@@ -324,7 +326,7 @@ it would group it as:
 (((withdraw 200 |^| withdraw 700) |^| deposit 300) |^| pureAcc 1000) 0
 ```
 
-which would be an error in the very first grouping, because the application assumes that the left side of the value is a function (eg, `(["Deposited"] ++)`) and the right side is plain data, like `[]` in the case of `pureAcc 1000`. Thus, the left associativity forces us to explicitly group our application chain. The order of evaluation is still left-to-right; the infix setting determines which operands a function gets applied on.
+which would be an error in the very first grouping, because the application assumes that the left side of the value is a function (eg, `(["Deposited"] ++)`) and the right side is plain data, like `[]` in the case of `pureAcc 1000`; in this case, the right side is a function `(["Withdrew"] ++)`. Thus, the left associativity forces us to explicitly group our application chain. The order of evaluation is still left-to-right; the infix setting determines which operands a function gets applied on.
 
 If we wanted a version without the explicit grouping, we can switch to right associativity, with `infixr 4 |^|`. It is important to note that the grouping does not change the order in which state flows through the chain: `|^|` always feeds the output state of its LHS ST into its RHS ST, so state always flows left to right. What the grouping does change is how the values are combined. As for when things are actually computed, Haskell uses lazy evaluation, so it only evaluates what is needed, starting from the outermost expression: that is the outermost `|^|`, which first needs its left operand, `withdraw 200`.
 
@@ -545,7 +547,7 @@ The wiring for the above looks like this:
 Characteristics of this version are:
 
 - Each step sees the balance after the steps to its right. `withdraw 200` gets the balance after `deposit 300` and `withdraw 700` have been applied (in that order), which is the reverse of the chain order.
-- The logs would have been added in reverse order if they were being appended to the previous logs. This is because log appending happens in chain order, but at the time of log appending, the balance update logic hasn't run yet (the calculation happens outside the ST). Prepending the log entry makes the order of the log entries match the order of balance updates.
+- The logs would have been added in reverse order if they were being appended to the previous logs. This is because log appending happens in chain order, but at the time of log appending, the balance update logic hasn't run yet (the balance update function application happens outside the ST). Prepending the log entry makes the order of the log entries match the order of balance updates.
 - This design is rather inflexible. Even though this forms an applicative chain, the value channel is used up by the bank balance. In state transformers, the value channel has the flexible type, to allow for different types of results to be returned by the ST. We lose that flexibility here.
 - The balance cannot affect the log, because they are not inside the same lambda. In the previous versions, the LHS function's only job is to add log entries, the ST itself runs the operations and decides both the amount to emit and the log entry to emit at the same time.
 
