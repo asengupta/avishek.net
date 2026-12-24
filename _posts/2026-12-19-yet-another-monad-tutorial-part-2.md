@@ -14,70 +14,6 @@ Note: I will only use Haskell for this article.
 * TOC
 {:toc}
 
-## FAQ: Is Applicative's <*> associative?
-
-The short answer is no.
-Associativity is the property saying that:
-
-```haskell
-(mf <*> ma) <*> mb = mf <*> (ma <*> mb)
-```
-
-Remember the vanilla analog of the applicative `mf <*> ma`: it is `f a`, which is basic function application. In the basic case, `mf <*> (ma <*> mb)` translates to `f (a b)`, which doesn't make sense because `a` and `b` are both operands (there may be some type where `a` is actually a function which takes in `b`, but that is not a generally applicable fact).
-
-Assume that the first two terms are wrapped functions instead, and only the third one is data. Then, does it hold?
-The answer is no, but another form holds:
-
-```haskell
-mf <*> (mg <*> ma) = ((.) <$> mf <*> mg) <*> ma
-```
-
-## FAQ: Is Monadic composition (>>=) associative?
-
-The short answer is no.
-Associativity is the property saying that:
-
-```haskell
-(ma >>= fa) >>= fb = ma >>= (fa >>= fb)
-```
-
-What does hold is:
-
-```haskell
-(ma >>= fa) >>= fb = ma >>= (fa >=> fb)
-(ma >>= fa) >>= fb = ma >>= (\a -> fa a >>= fb)
-```
-
-## FAQ: Identities
-
-The first identity is where the applicative gets its name **"Monoidal Functor"**.
-
-```haskell
-mf <*> mx = mf >>= \f -> fmap f mx
-mf <*> mx = mf >>= \f -> (mx >>= \x -> pure (f x))
-fmap f mx = pure f <*> mx
-f >=> g = \x -> f x >>= g
-```
-
-## FAQ: The Functor-Applicative-Monad Ladder
-```text
-            ____Functor____
-           /               \
-     Pointed    Semiapplicative / Apply
-           \       /     \
-Monoid ◀── Applicative   Bind
-                   \     /
-                    Monad
-```
-
-## FAQ: Differences between the flat `>>=` chain and the `do` form
-
-`do` creates subchains (whose final result feeds back into the main chain). So `x >>= f1 >>= f2 >>= f3`. It's as if `f1` created its own independent subchain, got the result, and returned the monad, which is now fed to `f2`. Also, in this case, `f2`'s composition is not nested inside `f1`, `f3`'s composition is not nested inside `f2`, so `f3` cannot see `f1`'s inputs (which it could have if it was inside `f1`'s `do`, for instance).
-
-## Monad / Applicative composition is always immediate, chain execution is type dependent
-
-Take the state transformer; a complete monad chain or an applicative chain can be built, but the actual execution only happens when the final composite state transformer is fed an input state.
-
 ## State Transformer: When the Box is a Function
 
 We have looked at boxes which are static containers of data. We can extend the concept to functions as boxes. The data they contain is their output, given an input. A useful box of this type (as we will see in the State monad) is a function that takes in an `S` and returns a pair `(a, S')`. `S` stands for "State". Thus, this box takes a state of type `s`, and returns two things: a new state of the same type `s` and a result of type `a`. In this case, the core computational type that they contain is `a`, not `s`. We can write it out as:
@@ -418,7 +354,7 @@ You can run the above with:
 (withdraw 200 |@| (withdraw 700 |@| (deposit 300 |@| pureAcc 1000))) []
 ```
 
-## Example: Finite State Applicatives
+## Finite State Applicatives
 
 This is an example of how to do validation while logging errors, and not stopping till all validations have run. The difference between this and Haskell's standard `Validation` is that this one uses a State Transformer for kicks, while Haskell's uses a simple sum type for the applicative type.
 
@@ -454,7 +390,7 @@ stp <%> stx = (\log -> let (vp, sp) = stp log
 o = purePerson Person <%> checkName "Mojo" <%> checkAge 10
 
 ```
-## Example: Infinite State Applicatives using recursive definitions
+## Infinite State Applicatives using recursive definitions
 
 ```haskell
 newtype MyST s a = ST (s -> [(a, s)])
@@ -486,4 +422,69 @@ alternative lhs rhs = ST (\inp ->
                                 res -> res
                          )
 ```
+
+## FAQ: Is Applicative's <*> associative?
+
+The short answer is no.
+Associativity is the property saying that:
+
+```haskell
+(mf <*> ma) <*> mb = mf <*> (ma <*> mb)
+```
+
+Remember the vanilla analog of the applicative `mf <*> ma`: it is `f a`, which is basic function application. In the basic case, `mf <*> (ma <*> mb)` translates to `f (a b)`, which doesn't make sense because `a` and `b` are both operands (there may be some type where `a` is actually a function which takes in `b`, but that is not a generally applicable fact).
+
+Assume that the first two terms are wrapped functions instead, and only the third one is data. Then, does it hold?
+The answer is no, but another form holds:
+
+```haskell
+mf <*> (mg <*> ma) = ((.) <$> mf <*> mg) <*> ma
+```
+
+## FAQ: Is Monadic composition (>>=) associative?
+
+The short answer is no.
+Associativity is the property saying that:
+
+```haskell
+(ma >>= fa) >>= fb = ma >>= (fa >>= fb)
+```
+
+What does hold is:
+
+```haskell
+(ma >>= fa) >>= fb = ma >>= (fa >=> fb)
+(ma >>= fa) >>= fb = ma >>= (\a -> fa a >>= fb)
+```
+
+## FAQ: Identities
+
+The first identity is where the applicative gets its name **"Monoidal Functor"**.
+
+```haskell
+mf <*> mx = mf >>= \f -> fmap f mx
+mf <*> mx = mf >>= \f -> (mx >>= \x -> pure (f x))
+fmap f mx = pure f <*> mx
+f >=> g = \x -> f x >>= g
+```
+
+## FAQ: The Functor-Applicative-Monad Ladder
+```text
+            ____Functor____
+           /               \
+     Pointed    Semiapplicative / Apply
+           \       /     \
+Monoid ◀── Applicative   Bind
+                   \     /
+                    Monad
+```
+
+## FAQ: Differences between the flat `>>=` chain and the `do` form
+
+`do` creates subchains (whose final result feeds back into the main chain). So `x >>= f1 >>= f2 >>= f3`. It's as if `f1` created its own independent subchain, got the result, and returned the monad, which is now fed to `f2`. Also, in this case, `f2`'s composition is not nested inside `f1`, `f3`'s composition is not nested inside `f2`, so `f3` cannot see `f1`'s inputs (which it could have if it was inside `f1`'s `do`, for instance).
+
+## Monad / Applicative composition is always immediate, chain execution is type dependent
+
+Take the state transformer; a complete monad chain or an applicative chain can be built, but the actual execution only happens when the final composite state transformer is fed an input state.
+
 
