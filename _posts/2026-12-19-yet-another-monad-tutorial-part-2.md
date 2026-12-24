@@ -7,7 +7,7 @@ tags: ["Monads", "Applicatives", "Functional Programming", "Kleisli composition"
 draft: false
 ---
 
-_In this post, we dive deeper into applicatives and monads through the State Transformer, where the box is no longer a static container, but a function from a state to a value and a new state. We will build up its Functor, Applicative, and Monad instances, and contrast applicatives with monoids using a running bank balance example. Then, we'll look at a couple of State-based applicatives: one which runs validations while accumulating errors, and one which uses recursive definitions to keep applying a State Transformer until it fails. Finally, we'll address some frequently asked questions about associativity, identities, the Functor-Applicative-Monad ladder, and how `do` differs from a flat `>>=` chain._
+_In this post, we dive deeper into applicatives and monads through the State Transformer, where the box is no longer a static container, but a function from a state to a value and a new state. We will build up its Functor, Applicative, and Monad instances. Then, we'll work through a running bank balance example in four variations, each wiring the same applicative chain differently: what the state carries, what the value carries, and how operator associativity groups the chain all affect what each step can and cannot do._
 
 Note: I will use only Haskell for this article.
 
@@ -246,7 +246,7 @@ These are the primary differences between the applicative `apply` and monad `bin
 
 We will look at a few ways to write an applicative chain based on the above definition of applicative composition of state transformers. This will also give us the opportunity to look at potentially multiple representations of the domain, and how different ways of putting these blocks together can affect what we can or cannot do.
 
-### Version 1
+### Version 1: Accumulating deltas
 
 ```haskell
 infixl 4 |^|
@@ -291,7 +291,7 @@ The wiring for the above looks like this:
 ```
 {: .diagram}
 
-![Version 1 wiring, with composite state transformers](/assets/images/monad-tutorial-part-2-version-1-wiring.svg)
+[![Version 1 wiring, with composite state transformers](/assets/images/monad-tutorial-part-2-version-1-wiring.svg){: style="max-width: 100%; height: auto;"}](/assets/images/monad-tutorial-part-2-version-1-wiring.svg){: target="_blank" title="Click to open full size"}
 Characteristics of the above code are:
 
 - The state is the continuously updating delta change (sum total of inflows and outflows) to the bank balance.
@@ -316,7 +316,7 @@ which would be an error in the very first grouping, because the application assu
 
 If we wanted a version without the explicit grouping, we can switch to right associativity, with `infixr 4 |^|`. It is important to note that the grouping does not affect the order in which these are evaluated; Haskell uses lazy evaluation, so it only evaluates what is needed; so it always attempts to evaluate the outermost expressions first: that starts with the outermost `|^|`, which first needs its left operand, `withdraw 200`.
 
-### Version 2
+### Version 2: Threading running balance through state transformers
 
 Let's modify the above version to not aggregate deltas, but have the state carry the running bank balance. We will also use `infixr` instead of `infixl`.
 
@@ -364,7 +364,7 @@ The wiring for the above looks like this:
 ```
 {: .diagram}
 
-![Version 2 wiring, with composite state transformers](/assets/images/monad-tutorial-part-2-version-2-wiring.svg)
+[![Version 2 wiring, with composite state transformers](/assets/images/monad-tutorial-part-2-version-2-wiring.svg){: style="max-width: 100%; height: auto;"}](/assets/images/monad-tutorial-part-2-version-2-wiring.svg){: target="_blank" title="Click to open full size"}
 
 Characteristics of this version are:
 
@@ -470,13 +470,13 @@ The wiring for `(deposit 200 |%| deposit 300 |%| withdraw 500 |%| pureAcc) 2000`
 ```
 {: .diagram}
 
-![Version 3 wiring, with composite state transformers](/assets/images/monad-tutorial-part-2-version-3-wiring.svg)
+[![Version 3 wiring, with composite state transformers](/assets/images/monad-tutorial-part-2-version-3-wiring.svg){: style="max-width: 100%; height: auto;"}](/assets/images/monad-tutorial-part-2-version-3-wiring.svg){: target="_blank" title="Click to open full size"}
 
 Note that we flipped the associativity of the `|^|` back to `infixl` without any ill-effects; in fact we can give it `infixl` or `infixr`, and either would work. This is because the `infixl` grouping of the `|%|` operator forces the top level associativity. Inside the `|%|` operator, there is only one `|^|` operator, so associativity does not matter. The top level grouping by `|%|` forces piecemeal application of `|^|` so that `infixl` / `infixr` setting of the `|^|` does not matter anymore.
 
 Note that this gets us to an unlimited applicative chain, with good ergonomics, thanks to the sugar provided by the `|%|` operator. The above examples also prove that the applicative pattern is not just for applying conventional wrapped functions to wrapped arguments; the leftmost term, even if it is data, can always be turned into a function by `fmap`ping a binary function onto it. The rest of it is ergonomics; the `|%|` operator is there to prevent having to explicitly wrap every LHS term in an `fmap` invocation.
 
-### Version 4
+### Version 4: Swapping roles
 
 For the final version, we will flip the roles of value and state, i.e., value will now contain the running bank balance, and state will contain the aggregated log.
 
@@ -525,7 +525,7 @@ The wiring for the above looks like this:
 ```
 {: .diagram}
 
-![Version 4 wiring, with composite state transformers](/assets/images/monad-tutorial-part-2-version-4-wiring.svg)
+[![Version 4 wiring, with composite state transformers](/assets/images/monad-tutorial-part-2-version-4-wiring.svg){: style="max-width: 100%; height: auto;"}](/assets/images/monad-tutorial-part-2-version-4-wiring.svg){: target="_blank" title="Click to open full size"}
 
 Characteristics of this version are:
 
