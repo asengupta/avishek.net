@@ -7,49 +7,13 @@ tags: ["Monads", "Applicatives", "Functional Programming", "Haskell"]
 draft: false
 ---
 
-_In this post, we continue with more State-based constructions: an applicative which runs validations while accumulating errors instead of stopping at the first failure, one which uses recursive definitions to keep applying a State Transformer until it fails, and a State Monoid to contrast with the State Applicative. We'll then address some frequently asked questions about associativity, identities, the Functor-Applicative-Monad ladder, and how `do` differs from a flat `>>=` chain, and look at why some applicatives cannot be monads, and why some functors cannot be applicatives. Next, we'll look at Kleisli composition (the fish operator `>=>`) as an alternative notation to create argument-free monad constructions, and the laws that monads obey. Finally, we will see how to compose monads using Monad Transformers, because we might want to use properties of multiple monads on the same data._
+_In this post, we continue with more State-based constructions: an applicative which uses recursive definitions to keep applying a State Transformer until it fails, and a State Monoid to contrast with the State Applicative. We'll then address some frequently asked questions about associativity, identities, the Functor-Applicative-Monad ladder, and how `do` differs from a flat `>>=` chain, and look at why some applicatives cannot be monads, and why some functors cannot be applicatives. Next, we'll look at Kleisli composition (the fish operator `>=>`) as an alternative notation to create argument-free monad constructions, and the laws that monads obey. Finally, we will see how to compose monads using Monad Transformers, because we might want to use properties of multiple monads on the same data._
 
 Note: I will only use Haskell for this article.
 
 * TOC
 {:toc}
 
-## Finite State Applicatives
-
-This is an example of how to do validation while logging errors, and not stopping till all validations have run. The difference between this and Haskell's standard `Validation` is that this one uses a State Transformer for kicks, while Haskell's uses a simple sum type for the applicative type. The other difference is that the Haskell version runs immediately because there is no deferred code to be run, whereas this version does not run until an initial list of log entries has been provided.
-
-```haskell
-data MyOutcome t = MySuccess t | MyFailure String
-  deriving Show
-
-data Person = Person String Int deriving Show
-
-type ValidationST t = [String] -> (MyOutcome t, [String])
-checkName::String -> ValidationST String
-checkName name = \log -> case name of
-                          "" -> (MyFailure "name cannot be empty", log ++ ["name cannot be empty"])
-                          name -> (MySuccess name, log)
-
-checkAge::Int -> ValidationST Int
-checkAge age log
-                | age < 18 = (MyFailure "Cannot be less than 18", log ++ ["cannot be less than 18"])
-                | otherwise = (MySuccess age, log)
-purePerson p = \x -> (MySuccess p, x)
-
-infixl 4 <%>
-(<%>)::ValidationST (attrRight -> attrFinal) -> ValidationST attrRight -> ValidationST attrFinal
-stp <%> stx = (\log -> let (vp, sp) = stp log
-                           (vx, sx) = stx sp in
-                                          case (vp, vx) of
-                                            (MySuccess f, MySuccess x) -> (MySuccess (f x), sx)
-                                            (MyFailure f, MySuccess _) -> (MyFailure f, sx)
-                                            (MySuccess _, MyFailure f) -> (MyFailure f, sx)
-                                            (MyFailure _, MyFailure f) -> (MyFailure f, sx)
-                           )
-
-o = purePerson Person <%> checkName "Mojo" <%> checkAge 10
-
-```
 ## Infinite State Applicatives using recursive definitions
 
 ```haskell

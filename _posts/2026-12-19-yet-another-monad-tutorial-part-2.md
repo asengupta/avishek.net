@@ -7,11 +7,13 @@ tags: ["Monads", "Applicatives", "Functional Programming", "Haskell"]
 draft: false
 ---
 
-_In this post, we dive deeper into applicatives and monads through the State Transformer, where the box is no longer a static container, but a function from a state to a value and a new state. We will build up its Functor, Applicative, and Monad instances. Then, we'll work through a running bank balance example in four variations, each wiring the same applicative chain differently: what the state carries, what the value carries, and how operator associativity groups the chain all affect what each step can and cannot do._
+_In this post, we dive deeper into applicatives and monads through the State Transformer, where the box is no longer a static container, but a function from a state to a value and a new state. We will build up its Functor, Applicative, and Monad instances. Then, we'll work through a running bank balance example in four variations, each wiring the same applicative chain differently: what the state carries, what the value carries, and how operator associativity groups the chain all affect what each step can and cannot do. Finally, we will use a State Applicative to run a set of validations which accumulate errors in a log, instead of stopping at the first failure._
 
 This is the second part of a series. [Part 1]({% post_url 2026-12-15-yet-another-monad-tutorial-part-1 %}) built up an intuition for functors, applicatives, and monads using elementary Lisp syntax; here, we put those ideas to work on state transformers.
 
-Note: I will use only Haskell for this article.
+**Note: I will use only Haskell for this article.**
+
+**Note: I have deliberately named all bound arguments in the interests of clarity and explicitness.**
 
 * TOC
 {:toc}
@@ -24,13 +26,13 @@ We have looked at boxes which are static containers of data. We can extend the c
 type ST s a = s -> (a, s)
 ```
 
-Any ST then has the following shape, where `valueFn` and `stateFn` are placeholders for whatever computes the value and the new state:
+This is called a **State Transformer**. Any state transformer then has the following shape, where `valueFn` and `stateFn` are placeholders for whatever arbitrary logic computes the value and the new state:
 
 ```haskell
 \s -> (valueFn s, stateFn s)
 ```
 
-The above expresses that both the value and the new state _can_ depend upon the input state. So, both the following two lambdas are examples of State Transformers.
+The above expresses that both the value and the new state _can_ depend upon the input state. So, both the following two lambdas are examples of state transformers.
 
 ```haskell
 st1::ST Int Int
@@ -40,7 +42,7 @@ st2::ST Int [String]
 st2 = \n -> (["blah"], n+5)
 ```
 
-The state transformer (shortened to **ST** from here on out) can compute a new state, but doesn't need to. This is the `pure` for ST:
+The state transformer (shortened to **ST** from here on out) can compute a new state, _but doesn't need to_. This is the `pure` for ST:
 
 ```haskell
 pure x = \s -> (x, s)
@@ -61,7 +63,7 @@ This ends up being a data holder for `x` which, when given any state `s`, emits 
 ```
 {: .diagram}
  
-This point needs to be stressed: the function is the box, not the pair, and the enclosed computational type is `a` (`Int` and `[String]` in the above examples), not the state type. The `ST s a` notation emphasises this.
+This point needs to be stressed: **the function is the box, not the pair**, and the enclosed computational type is `a` (`Int` and `[String]` in the above examples), not the state type. The `ST s a` notation emphasises this. The state type for all STs that will be wired together is necessarily fixed to be the same; the computational type `a` may freely vary from ST to ST.
 
 ## Decorating a State Transformer (Functor)
 
@@ -100,7 +102,7 @@ State ────│────────────▶│  Transformer │
 
 ## State Applicative: Applicatively combining two State Transformers
 
-Combining two state transformers will seem very similar to function composition: keep passing output state from the LHS ST to the RHS ST. There is one wrinkle though: each ST produces a pair which contains the "value" and the "new state". We already know what to do with the new state (pass it to the next ST). What to do with the LHS ST's value, and the RHS ST's value?
+**Combining two state transformers will seem very similar to function composition**: keep passing output state from the LHS ST to the RHS ST. There is one wrinkle though: each ST produces a pair which contains the "value" and the "new state". We already know what to do with the new state (pass it to the next ST). **What to do with the LHS ST's value, and the RHS ST's value?**
 
 ```text
              ┌───────────────────────┐
@@ -480,13 +482,13 @@ The wiring for `(deposit 200 |%| deposit 300 |%| withdraw 500 |%| pureAcc) 2000`
 
 [![Version 3 wiring, with composite state transformers](/assets/images/monad-tutorial-part-2-version-3-wiring.svg){: style="max-width: 100%; height: auto;"}](/assets/images/monad-tutorial-part-2-version-3-wiring.svg){: target="_blank" title="Click to open full size"}
 
-Note that we flipped the associativity of the `|^|` back to `infixl` without any ill-effects; in fact we can give it `infixl` or `infixr`, and either would work. This is because the `infixl` grouping of the `|%|` operator forces the top level associativity. Inside the `|%|` operator, there is only one `|^|` operator, so associativity does not matter. The top level grouping by `|%|` forces piecemeal application of `|^|` so that `infixl` / `infixr` setting of the `|^|` does not matter anymore.
+Note that **we flipped the associativity of the `|^|` back to `infixl` without any ill-effects**; in fact we can give it `infixl` or `infixr`, and either would work. This is because the `infixl` grouping of the `|%|` operator forces the top level associativity. Inside the `|%|` operator, there is only one `|^|` operator, so associativity does not matter. The top level grouping by `|%|` forces piecemeal application of `|^|` so that `infixl` / `infixr` setting of the `|^|` does not matter anymore.
 
-Note that this gets us to an unlimited applicative chain, with good ergonomics, thanks to the sugar provided by the `|%|` operator. The above examples also prove that the applicative pattern is not just for applying conventional wrapped functions to wrapped arguments; the leftmost term, even if it is data, can always be turned into a function by `fmap`ping a binary function onto it. The rest of it is ergonomics; the `|%|` operator is there to prevent having to explicitly wrap every LHS term in an `fmap` invocation.
+Note that this gets us to an **unbounded applicative chain**, with good ergonomics, thanks to the sugar provided by the `|%|` operator. The above examples also prove that the applicative pattern is not just for applying conventional wrapped functions to wrapped arguments; the leftmost term, even if it is data, can always be turned into a function by `fmap`ping a binary function onto it. The rest of it is ergonomics; the `|%|` operator is there to prevent having to explicitly wrap every LHS term in an `fmap` invocation.
 
 ### Version 4: Swapping roles
 
-For the final version, we will flip the roles of value and state, i.e., value will now contain the running bank balance, and state will contain the aggregated log.
+For the final version, **we will flip the roles of value and state**, i.e., value will now contain the running bank balance, and state will contain the aggregated log.
 
 ```haskell
 infixr 4 |@|
@@ -544,9 +546,63 @@ Characteristics of this version are:
 - This design is rather inflexible. Even though this forms an applicative chain, the value channel is used up by the bank balance. In state transformers, the value channel has the flexible type, to allow for different types of results to be returned by the ST. We lose that flexibility here.
 - The balance cannot affect the log, because they are not inside the same lambda. In the previous versions, the LHS function's only job is to add log entries, the ST itself runs the operations and decides both the amount to emit and the log entry to emit at the same time.
 
+## Validation with State Applicatives
+
+This is an example of how to do validation while logging errors, and not stopping till all validations have run.
+We have a function (here, a `Person` constructor) which takes in a set of heterogeneous arguments (name and age) which need to be validated prior to the constructor being called with all the values (and thus constructing a full `Person` data object). This is function application, and we can take advantage of applicatives to wrap each check in a state transformer, which appends logs on failure, and emits success / failure on its value channel. The `<%>` operator checks the values of the state transformers on both sides and either incrementally invokes the partially-applied constructor with the latest argument, or passes failure along.
+The difference between this and the `Validation` type from Haskell's [`validation`](https://hackage.haskell.org/package/validation) package is that this one uses a state transformer for kicks, while Haskell's uses a simple sum type for the applicative type. The other difference is that the Haskell version runs immediately because there is no deferred code to be run, whereas this version does not run until an initial list of log entries has been provided.
+
+```haskell
+data MyOutcome t = MySuccess t | MyFailure String
+  deriving Show
+
+data Person = Person String Int deriving Show
+
+type ValidationST t = [String] -> (MyOutcome t, [String])
+checkName::String -> ValidationST String
+checkName name = \log -> case name of
+                          "" -> (MyFailure "name cannot be empty", log ++ ["name cannot be empty"])
+                          name -> (MySuccess name, log)
+
+checkAge::Int -> ValidationST Int
+checkAge age log
+                | age < 18 = (MyFailure "cannot be less than 18", log ++ ["cannot be less than 18"])
+                | otherwise = (MySuccess age, log)
+purePerson p = \x -> (MySuccess p, x)
+
+infixl 4 <%>
+(<%>)::ValidationST (attrRight -> attrFinal) -> ValidationST attrRight -> ValidationST attrFinal
+stp <%> stx = (\log -> let (vp, sp) = stp log
+                           (vx, sx) = stx sp in
+                                          case (vp, vx) of
+                                            (MySuccess f, MySuccess x) -> (MySuccess (f x), sx)
+                                            (MyFailure f, MySuccess _) -> (MyFailure f, sx)
+                                            (MySuccess _, MyFailure f) -> (MyFailure f, sx)
+                                            (MyFailure _, MyFailure f) -> (MyFailure f, sx)
+                           )
+
+o = purePerson Person <%> checkName "Avishek" <%> checkAge 10
+```
+
+You can run it like so:
+
+```shell
+ghci> o []
+(MyFailure "cannot be less than 18",["cannot be less than 18"])
+```
+
+To see that the chain keeps going after a failure, make both checks fail:
+
+```shell
+ghci> (purePerson Person <%> checkName "" <%> checkAge 10) []
+(MyFailure "cannot be less than 18",["name cannot be empty","cannot be less than 18"])
+```
+
+Note that the chain does not stop at the first failure; once a failure is reached everything beyond is reported as failure, but all the validations still run. Only the last failure shows up in the value channel, and the log in the state contains all the validation failure messages.
+
 ## Conclusion, and Hints for Understanding
 
 The most rewarding way of understanding how all the wiring works, is to grab a pen and paper, and sketch out the wiring, and then trace how data flows through a given execution, assuming a particular input. It immediately gives you a sense of what fires before, what fires after. Even though I've traced out quite a bit to make the explanations more lucid, nothing beats trying it out yourself; it internalises some of the ideas that mere reading cannot.
 
-[Part 3]({% post_url 2026-12-19-yet-another-monad-tutorial-part-3 %}) will cover another use case for applicatives (validation), using an `alternative` to build recursive applicative chains, the State Monoid, the Kleisli operator, the monad laws, Monad Transformers, and several FAQs based on doubts and confusion that I myself encountered when learning this topic.
+[Part 3]({% post_url 2026-12-19-yet-another-monad-tutorial-part-3 %}) will cover using an `alternative` to build recursive applicative chains, the State Monoid, the Kleisli operator, the functor / applicative / monad laws, Monad Transformers, and several FAQs based on doubts and confusion that I myself encountered when learning this topic.
 
