@@ -7,9 +7,9 @@ tags: ["Monads", "Applicatives", "Functional Programming", "Kleisli composition"
 draft: false
 ---
 
-_In this post, we dive deeper into examples of applicatives and monads, including the State monad, which is the basis for several useful constructions. Next, we will see how to compose monads using Monad Transformers, because we might want to use properties of multiple monads on the same data. Finally, we'll look at Kleisli composition (the fish operator `>=>`) as an alternative notation to create argument-free monad constructions._
+_In this post, we dive deeper into applicatives and monads through the State Transformer, where the box is no longer a static container, but a function from a state to a value and a new state. We will build up its Functor, Applicative, and Monad instances, and contrast applicatives with monoids using a running bank balance example. Then, we'll look at a couple of State-based applicatives: one which runs validations while accumulating errors, and one which uses recursive definitions to keep applying a State Transformer until it fails. Finally, we'll address some frequently asked questions about associativity, identities, the Functor-Applicative-Monad ladder, and how `do` differs from a flat `>>=` chain._
 
-Note: I will only use Haskell for this article.
+Note: I will use only Haskell for this article.
 
 * TOC
 {:toc}
@@ -242,38 +242,17 @@ These are the primary differences between the applicative `apply` and monad `bin
 - For the state applicative, the value of the LHS applicative is a function applied to the value of the RHS applicative, to get the final value.
 - For the state monad, the value of the LHS monad is used by the RHS function to decide which RHS monad to chain to the LHS monad.
 
-## Example: State Monoid
-
-- Applicatives assume that the LHS wrapped type is always `a -> b` (a function).
-- Applicatives have to be able to work with any `a`, `b`.
-
-- Monoids assume that both LHS and RHS wrapped types are the same `a`.
-- Monoids have type-specific `combine` for combining two values of type `a` into one.
-
-Accordingly, the following is an example of a state monoid, where the custom `combine` operation is `++`.
-
-```haskell
-infixl 4 |%|
-pureAcc = \bal -> ([], bal)
-deposit amt = \bal -> (["Deposited"], bal + amt)
-withdraw amt = \bal -> (["Withdrew"], bal - amt)
-
-stf |%| stx = \s -> let (f, sf) = stf s
-                        (x, sx) = stx sf
-                    in (f ++ x, sx)
-```
-You can run the above with:
-```haskell
-(pureAcc |%| deposit 300 |%| withdraw 700 |%| withdraw 200) 1000
-```
-
 ## Bank Balance example: Applicative variations on a theme
+
+We will look at a few ways to write an applicative chain based on the above definition of applicative composition of state transformers. This will also give us the opportunity to look at potentially multiple representations of the domain, and how different ways of putting these blocks together can affect what we can or cannot do.
+
+### Version 1
 
 ```haskell
 infixl 4 |^|
-pureAcc bal = \amt -> ([], bal + amt)
-deposit amt = \delta -> ((++ ["Deposited"]), delta + amt)
-withdraw amt = \delta -> ((++ ["Withdrew"]), delta - amt)
+pureAcc bal = \delta -> ([], bal + delta)
+deposit amt = \delta -> ((["Deposited"] ++), delta + amt)
+withdraw amt = \delta -> ((["Withdrew"] ++), delta - amt)
 
 stf |^| stx = \s -> let (f, sf) = stf s
                         (x, sx) = stx sf
@@ -284,6 +263,60 @@ Run the above like:
 ```haskell
 (withdraw 200 |^| (withdraw 700 |^| (deposit 300 |^| pureAcc 1000))) 0
 ```
+Characteristics of the above code are:
+
+- The state is the continuously updating delta change (sum total of inflows and outflows) to the bank balance.
+- The value of each `withdraw`/`deposit` ST is a function which prepends an entry to the "rest of the log"; practically, this means entries appear in the order in which each step is encountered. The aggregate log of all the transactions run so far, materialises in the final step.
+- The initial input to the composite machine is the current delta, which would usually be 0, but it could be non-zero if there have been other delta changes upstream, and this pipeline is part of a bigger chain of balance updates.
+- The delta is applied to the actual bank account balance in the last step, where `pureAcc 1000` is the last step.
+- None of the update steps are aware of the current running balance of the account, and thus cannot run any logic which depends upon the actual balance of the account, eg: "Do not withdraw if the balance is below a certain threshold". This is a disadvantage.
+
+The `infixl` designator plays an important role. It means that the operator `|^|` is left associative, i.e., when there are no brackets for explicit grouping, the language groups pairs from the left first. So, if I were write:
+
+```haskell
+(withdraw 200 |^| withdraw 700 |^| deposit 300 |^| pureAcc 1000) 0
+```
+
+it would group it as:
+
+```haskell
+(((withdraw 200 |^| withdraw 700) |^| deposit 300) |^| pureAcc 1000) 0
+```
+
+which would be an error in the very first grouping, because the application assumes that the left side of the value is a function (eg, `(++ ["Deposited"])`) and the right side is plain data, like `[]` in the case of `pureAcc 1000`. Thus, the left associativity forces us to explicitly group our application chain. The order of evaluation is still still left-to-right; the infix setting determines which operands a function gets applied on.
+
+If we wanted a version without the explicit grouping, we can switch to right associativity, with `infixr 4 |^`. It is important to note that the grouping does not affect the order in which these are evaluated; Haskell uses lazy evaluation, so it only evaluates what is needed; so it always attempts to evaluate the outermost expressions first: that starts with the outermost |^|, which first needs its left operand, `withdraw 200`.
+
+### Version 2
+
+Let's modify the above version to not aggregate deltas, but have the state carry the running bank balance. We will also use `infixr` instead of `infixl`.
+
+```haskell
+infixr 4 |^|
+pureAcc = \bal -> ([], bal)
+deposit amt = \bal -> ((["Deposited"] ++), bal + amt)
+withdraw amt = \bal -> ((["Withdrew"] ++), bal - amt)
+
+stf |^| stx = \s -> let (f, sf) = stf s
+                        (x, sx) = stx sf
+                    in (f x, sx)
+```
+
+Run the above with the following:
+
+```haskell
+(deposit 200 |^| deposit 300 |^| withdraw 500 |^| pureAcc) 2000
+```
+
+Characteristics of this version are:
+
+- The balance is now part of the state at each step; each step now has the opportunity to inspect the balance and (potentially) run logic conditional on that balance.
+- Like Version 1, the above code starts with the operations, adding logs like `["A"] ++ (["B"] ++ (["C"] ++ ... ++ (["Z"] ++ [])))`.
+- The last `pureAcc` no longer has the actual balance. It signifies termination of the chain.
+    - Like before, it returns `[]` as the value to terminate the log append chain.
+    - It returns the balance as was given to it, because it does not perform any balance changes itself.
+
+### Version 3
 
 ```haskell
 infixl 4 |^|
@@ -314,29 +347,7 @@ The above starts with the data and pairwise builds up and materialises the log, 
 
 Note that this gets us to an unlimited applicative chain, with good ergonomics, thanks to the sugar provided by the `|%|` operator. This also proves that the applicative pattern is not just for applying conventional wrapped functions to wrapped arguments; the leftmost term, even if it is data, can always be turned into a function by `fmap`ping a binary function onto it. The rest of it is ergonomics; the `|%|` operator is there to prevent having to explictly wrap every LHS term in an `fmap` invocation.
 
-```haskell
-infixr 4 |^|
-pureAcc = \bal -> ([], bal)
-deposit amt = \bal -> ((["Deposited"] ++), bal + amt)
-withdraw amt = \bal -> ((["Withdrew"] ++), bal - amt)
-
-stf |^| stx = \s -> let (f, sf) = stf s
-                        (x, sx) = stx sf
-                    in (f x, sx)
-```
-
-The above starts with the operations, adding logs like `["A"] ++ (["B"] ++ (["C"] ++ ... ++ (["Z"] ++ [])))`. The last `pureAcc` is a dummy which simply returns `[]` to terminate the log append chain.
-The important thing to know is the `infixr` expression instead of `infixl`, like in the other code so far. This changes the direction of grouping, so when you write the following:
-
-```haskell
-(deposit 200 |^| deposit 300 |^| withdraw 500 |^| pureAcc) 2000
-```
-
-the grouping, which dictates the order of evaluation is this:
-
-```haskell
-(deposit 200 |^| (deposit 300 |^| (withdraw 500 |^| pureAcc)))
-```
+### Version 4
 
 ```haskell
 infixl 4 |@|
@@ -421,6 +432,31 @@ alternative lhs rhs = ST (\inp ->
                                 [] -> app rhs inp
                                 res -> res
                          )
+```
+
+## State Monoid
+
+- Applicatives assume that the LHS wrapped type is always `a -> b` (a function).
+- Applicatives have to be able to work with any `a`, `b`.
+
+- Monoids assume that both LHS and RHS wrapped types are the same `a`.
+- Monoids have type-specific `combine` for combining two values of type `a` into one.
+
+Accordingly, the following is an example of a state monoid, where the custom `combine` operation is `++`.
+
+```haskell
+infixl 4 |%|
+pureAcc = \bal -> ([], bal)
+deposit amt = \bal -> (["Deposited"], bal + amt)
+withdraw amt = \bal -> (["Withdrew"], bal - amt)
+
+stf |%| stx = \s -> let (f, sf) = stf s
+                        (x, sx) = stx sf
+                    in (f ++ x, sx)
+```
+You can run the above with:
+```haskell
+(pureAcc |%| deposit 300 |%| withdraw 700 |%| withdraw 200) 1000
 ```
 
 ## FAQ: Is Applicative's <*> associative?
