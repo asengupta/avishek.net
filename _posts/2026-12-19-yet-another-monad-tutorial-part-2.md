@@ -534,3 +534,9 @@ Characteristics of this version are:
 - This design is rather inflexible. Even though this forms an applicative chain, the value channel is used up by the bank balance. In state transformers, the value channel has the flexible type, to allow for different types of results to be returned by the ST. We lose that flexibility here.
 - The balance cannot affect the log, because they are not inside the same lambda. In the previous versions, the LHS functions only job is to add log entries, the ST itself runs the operations and decides both the amount to emit and the log entry to emit at the same time.
 
+## Conclusion, and Hints for Understanding
+
+The most rewarding way of understanding how all the wiring works, is to grab a pen and paper, and sketch out the wiring, and then trace how data flows through a given execution, assuming a particular input. It immediately gives you a sense of what fires before, what fires after. Even though I've traced out quite a bit to make the explanations more lucid, nothing beats trying it out yourself; it internalises some of the ideas that mere reading cannot.
+
+Part 3 will cover another use case for applicatives (validation), using an `alternative` to build recursive applicative chains, the Kleisli operator, and several FAQs based on doubts and confusion that I myself encountered when learning this topic.
+

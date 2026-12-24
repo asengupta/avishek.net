@@ -1,5 +1,5 @@
 ---
-title: "Yet another Monad tutorial: Part Two"
+title: "Yet another Monad tutorial: Part Three"
 author: avishek
 usemathjax: true
 mermaid: false
