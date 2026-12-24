@@ -263,6 +263,35 @@ Run the above like:
 ```haskell
 (withdraw 200 |^| (withdraw 700 |^| (deposit 300 |^| pureAcc 1000))) 0
 ```
+
+The wiring for the above looks like this:
+
+```text
+                                                                                                              ┌─────┐
+                    ┌────────────────────────────────────────────────────────────────────────────────────────▶│ f x │─────▶ ["Withdrew","Withdrew","Deposited"] (Out Value)
+                    │                                                                                         └─────┘
+                    │                                                                                            ▲
+                    │                                                                                            │ ["Withdrew","Deposited"]
+                    │                                                                                         ┌─────┐
+                    │                              ┌─────────────────────────────────────────────────────────▶│ f x │
+                    │                              │                                                          └─────┘
+                    │                              │                                                             ▲
+                    │                              │                                                             │ ["Deposited"]
+                    │                              │                                                          ┌─────┐
+                    │                              │                              ┌──────────────────────────▶│ f x │
+                    │                              │                              │                           └─────┘
+                    │                              │                              │                              ▲
+                    │                              │                              │                              │
+                    │ (["Withdrew"] ++)            │ (["Withdrew"] ++)            │ (["Deposited"] ++)           │ []
+    ┌─────────────┐ │              ┌─────────────┐ │              ┌─────────────┐ │              ┌─────────────┐ │
+    │withdraw 200 │─┘              │withdraw 700 │─┘              │ deposit 300 │─┘              │pureAcc 1000 │─┘
+    │ delta - 200 │                │ delta - 700 │                │ delta + 300 │                │1000 + delta │
+0──▶│             │───────────────▶│             │───────────────▶│             │───────────────▶│             │─────▶ 400 (Out State)
+    └─────────────┘  -200          └─────────────┘  -900          └─────────────┘  -600          └─────────────┘
+```
+{: .diagram}
+
+![Version 1 wiring, with composite state transformers](/assets/images/monad-tutorial-part-2-version-1-wiring.svg)
 Characteristics of the above code are:
 
 - The state is the continuously updating delta change (sum total of inflows and outflows) to the bank balance.

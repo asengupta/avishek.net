@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1422 684" width="1422" height="684" font-family="Menlo, Consolas, monospace" font-size="13">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker></defs>
+<style>.w{fill:none;stroke:#333;stroke-width:1.5}.b{fill:#fff;stroke:#222;stroke-width:1.5}.n{fill:#f3f3f3;stroke:#222;stroke-width:1.5}.st{fill:none;stroke:#888;stroke-width:1.2;stroke-dasharray:5 4}.t,.c{fill:#111}.v{fill:#1f5fa8}.s{fill:#a8501f}.sl{fill:#666;font-style:italic}.p{stroke-width:2}.si{fill:#fff;stroke:#a8501f}.so{fill:#a8501f;stroke:#a8501f}.vo{fill:#1f5fa8;stroke:#1f5fa8}</style>
+<rect width="100%" height="100%" fill="#fff"/>
+<rect class="st" x="602" y="366" width="476" height="220" rx="4"/>
+<text class="sl" x="606" y="360" text-anchor="start">ST₁ = deposit 300 |^| pureAcc 1000</text>
+<rect class="st" x="338" y="246" width="762" height="362" rx="4"/>
+<text class="sl" x="342" y="240" text-anchor="start">ST₂ = withdraw 700 |^| ST₁</text>
+<rect class="st" x="74" y="126" width="1048" height="504" rx="4"/>
+<text class="sl" x="78" y="120" text-anchor="start">ST₃ = withdraw 200 |^| ST₂</text>
+<text class="t" x="50" y="545" text-anchor="end">0</text>
+<polyline class="w" points="56,540 128,540" marker-end="url(#a)"/>
+<rect class="b" x="130" y="490" width="140" height="70" rx="4"/>
+<text class="c" x="200" y="521" text-anchor="middle">withdraw 200</text>
+<text class="c" x="200" y="539" text-anchor="middle">delta - 200</text>
+<polyline class="w" points="270,540 370,540" marker-end="url(#a)"/>
+<text class="s" x="278" y="560" text-anchor="start">-200</text>
+<rect class="b" x="372" y="490" width="140" height="70" rx="4"/>
+<text class="c" x="442" y="521" text-anchor="middle">withdraw 700</text>
+<text class="c" x="442" y="539" text-anchor="middle">delta - 700</text>
+<polyline class="w" points="512,540 612,540" marker-end="url(#a)"/>
+<text class="s" x="520" y="560" text-anchor="start">-900</text>
+<rect class="b" x="614" y="490" width="140" height="70" rx="4"/>
+<text class="c" x="684" y="521" text-anchor="middle">deposit 300</text>
+<text class="c" x="684" y="539" text-anchor="middle">delta + 300</text>
+<polyline class="w" points="754,540 854,540" marker-end="url(#a)"/>
+<text class="s" x="762" y="560" text-anchor="start">-600</text>
+<rect class="b" x="856" y="490" width="140" height="70" rx="4"/>
+<text class="c" x="926" y="521" text-anchor="middle">pureAcc 1000</text>
+<text class="c" x="926" y="539" text-anchor="middle">1000 + delta</text>
+<polyline class="w" points="996,540 1162,540" marker-end="url(#a)"/>
+<text class="s" x="1168" y="545" text-anchor="start">400 (Out State)</text>
+<rect class="n" x="986" y="380" width="80" height="40" rx="4"/>
+<text class="c" x="1026" y="405" text-anchor="middle">f x</text>
+<rect class="n" x="986" y="260" width="80" height="40" rx="4"/>
+<text class="c" x="1026" y="285" text-anchor="middle">f x</text>
+<rect class="n" x="986" y="140" width="80" height="40" rx="4"/>
+<text class="c" x="1026" y="165" text-anchor="middle">f x</text>
+<polyline class="w" points="754,510 784,510 784,400 984,400" marker-end="url(#a)"/>
+<polyline class="w" points="512,510 542,510 542,280 984,280" marker-end="url(#a)"/>
+<polyline class="w" points="270,510 300,510 300,160 984,160" marker-end="url(#a)"/>
+<polyline class="w" points="996,510 1026,510 1026,422" marker-end="url(#a)"/>
+<polyline class="w" points="1026,380 1026,302" marker-end="url(#a)"/>
+<text class="v" x="1032" y="346" text-anchor="start">["Deposited"]</text>
+<polyline class="w" points="1026,260 1026,182" marker-end="url(#a)"/>
+<text class="v" x="1032" y="226" text-anchor="start">["Withdrew","Deposited"]</text>
+<text class="v" x="306" y="480" text-anchor="start">(["Withdrew"] ++)</text>
+<text class="v" x="548" y="480" text-anchor="start">(["Withdrew"] ++)</text>
+<text class="v" x="790" y="480" text-anchor="start">(["Deposited"] ++)</text>
+<text class="v" x="1032" y="480" text-anchor="start">[]</text>
+<polyline class="w" points="1066,160 1162,160" marker-end="url(#a)"/>
+<text class="v" x="1168" y="165" text-anchor="start">["Withdrew","Withdrew",</text>
+<text class="v" x="1168" y="181" text-anchor="start"> "Deposited"]</text>
+<text class="v" x="1168" y="197" text-anchor="start">(Out Value)</text>
+<circle class="p si" cx="602" cy="540" r="5"/>
+<circle class="p so" cx="1078" cy="540" r="5"/>
+<circle class="p vo" cx="1026" cy="366" r="5"/>
+<circle class="p si" cx="338" cy="540" r="5"/>
+<circle class="p so" cx="1100" cy="540" r="5"/>
+<circle class="p vo" cx="1026" cy="246" r="5"/>
+<circle class="p si" cx="74" cy="540" r="5"/>
+<circle class="p so" cx="1122" cy="540" r="5"/>
+<circle class="p vo" cx="1122" cy="160" r="5"/>
+<circle class="p si" cx="130" cy="658" r="5"/><text class="t" x="142" y="662">input state</text><circle class="p so" cx="300" cy="658" r="5"/><text class="t" x="312" y="662">output state</text><circle class="p vo" cx="470" cy="658" r="5"/><text class="t" x="482" y="662">output value</text><rect class="st" x="640" y="650" width="30" height="16"/><text class="t" x="680" y="662">composite state transformer</text>
+</svg>
