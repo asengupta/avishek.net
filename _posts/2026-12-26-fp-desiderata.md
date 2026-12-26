@@ -28,6 +28,7 @@ If you have `'[1 2 3 4 ...]`, and want to build out continuations such that they
 ```
 
 Run the above using:
+
 ```racket
 ((cps-rev (lambda(x acc) (+ acc x)) (lambda(x) x) '(1 2 3 4 5)) 0)
 ```
