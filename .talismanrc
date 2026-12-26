@@ -140,4 +140,6 @@ fileignoreconfig:
   checksum: df97010d568848f217c60c2d3ce10d51ece5578573575f230573bfcbbeaac441
 - filename: _posts/2026-12-19-yet-another-monad-tutorial-part-3.md
   checksum: b0aebeeeede48f9675806c3a727ab999524a6c3216e5f9fe1731ede098fa7c5e
+- filename: _posts/2026-12-26-fp-desiderata.md
+  checksum: f25b75c0fec180f914a27ce781b51f69a081329dd17ed641ef9e92f44f627568
 
