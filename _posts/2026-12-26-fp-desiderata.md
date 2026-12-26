@@ -98,6 +98,8 @@ Note that `foldr` does the recursive part of the expanded version, i.e., when it
 
 or if we had written this in Haskell, we can show that the expanded version can basically be refactored into `foldr`.
 
+### Step 1
+
 ```haskell
 foldlCPSRefactor::(a -> b -> b) -> (b -> b) -> [a] -> (b -> b)
 foldlCPSRefactor f core [] = core
@@ -107,6 +109,8 @@ foldlCPSRefactor f core (x:xs) = let hole = foldlCPSRefactor f core xs
                                         \acc -> rest (f current acc)) h hole)
 ```
 
+### Step 2
+
 ```haskell
 foldlCPSRefactor::(a -> b -> b) -> b -> [a] -> b
 foldlCPSRefactor f core [] = core
@@ -115,6 +119,8 @@ foldlCPSRefactor f core (x:xs) = let hole = foldlCPSRefactor f core xs
                                         (f h hole)
 folderol f = foldlCPSRefactor (\current rest -> \acc -> rest (f current acc ))
 ```
+
+### Step 3
 
 ```haskell
 foldlCPSRefactor::(a -> b -> b) -> b -> [a] -> b
