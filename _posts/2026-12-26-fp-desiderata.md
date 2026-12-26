@@ -7,6 +7,8 @@ tags: ["Functional Programming", "Lisp", "Haskell", "Programming Patterns"]
 draft: false
 ---
 
+_This is an evolving collection of useful tips and tricks when thinking about Functional Programming constructs._
+
 ## Continuation Order
 
 If you have `'[1 2 3 4 ...]`, and want to build out continuations such that they are triggered in the reverse order:
