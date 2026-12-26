@@ -3,7 +3,7 @@ title: "FP Desiderata"
 author: avishek
 usemathjax: true
 mermaid: false
-tags: ["Functional Programming", "Lisp", "Programming Patterns"]
+tags: ["Functional Programming", "Lisp", "Haskell", "Programming Patterns"]
 draft: false
 ---
 
@@ -125,4 +125,6 @@ folderol f = foldlCPSRefactor (\current rest -> \acc -> rest (f current acc))
 At this point, `foldlCPSRefactor` is basically the definition of `foldr`.
 
 ## Layered Operators and Converting LHS data into function for an Applicative chain
+
+[TODO]
 
