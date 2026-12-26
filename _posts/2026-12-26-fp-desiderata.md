@@ -21,12 +21,7 @@ If you have `'[1 2 3 4 ...]`, and want to build out continuations such that they
                         (cps-rev combine (λ(remainder-combined)
                                         (inner (combine (car xs) remainder-combined))
                                      )
-                             (cdr xs)
-                        )
-                    )
-                )
-            )
-) 
+                             (cdr xs)))))) 
 ```
 
 Run the above using:
@@ -48,13 +43,7 @@ To build out continuations which trigger in the same order as the original list:
             (else
                 (let ((hole (cps-fwd combine last (cdr ls))))
                     (λ(previous-combined)
-                        (hole (combine (car ls) previous-combined))
-                    )
-                )
-            )
-        )
-    )
-)
+                        (hole (combine (car ls) previous-combined))))))))
 ```
 
 Run the above using:
@@ -89,13 +78,7 @@ Note that `foldr` does the recursive part of the expanded version, i.e., when it
                         (x (car ls))
                      )
                         (λ(previous-combined)
-                            (hole (combine x previous-combined))
-                        )
-                )
-            )
-        )
-    )
-)
+                            (hole (combine x previous-combined))))))))
 ```
 
 or if we had written this in Haskell, we can show that the expanded version can basically be refactored into `foldr`.
@@ -119,7 +102,7 @@ foldlCPSRefactor f core [] = core
 foldlCPSRefactor f core (x:xs) = let hole = foldlCPSRefactor f core xs
                                      h = x in
                                         (f h hole)
-folderol f = foldlCPSRefactor (\current rest -> \acc -> rest (f current acc ))
+folderol f = foldlCPSRefactor (\current rest -> \acc -> rest (f current acc))
 ```
 
 ### Step 3
