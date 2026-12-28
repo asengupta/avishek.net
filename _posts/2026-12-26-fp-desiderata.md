@@ -9,6 +9,9 @@ draft: false
 
 _This is an evolving collection of useful tips and tricks when thinking about Functional Programming constructs._
 
+* TOC
+{:toc}
+
 ## Continuation Order
 
 If you have `'[1 2 3 4 ...]`, and want to build out continuations such that they are triggered in the reverse order:
@@ -115,6 +118,36 @@ folderol f = foldlCPSRefactor (\current rest -> \acc -> rest (f current acc))
 ```
 
 At this point, `foldlCPSRefactor` is basically the definition of `foldr`.
+
+## Poor Man's `yield`
+
+```racket
+#lang racket
+
+(define double-cps
+  (λ(combine xs)
+    (cond
+      ((null? xs) (λ(so-far)
+                    (cons 
+                      (λ() so-far)
+                      (λ() '()))))
+      (else 
+        (λ(so-far)
+          (cons (λ()
+                  (printf "Doubling: ~a\n" (car xs))
+                  (combine so-far (car xs))
+                )
+                (λ()
+                  (let ((hole (double-cps combine (cdr xs))))
+                    (hole (combine so-far (car xs)))
+                  ))))))))
+
+(define append-ds
+  (λ(so-far x)
+    (λ(tail) (so-far (cons (* 2 x) tail)))))
+
+;; Run it like: (define c ((double-cps append-ds '(1 2 3 4)) (lambda(t) t)))
+```
 
 ## Layered Operators and Converting LHS data into function for an Applicative chain
 
