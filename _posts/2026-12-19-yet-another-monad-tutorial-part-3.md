@@ -180,6 +180,16 @@ This allows us to use `>=>` to create a monad chain absent the initial data argu
 - The argument is passed in as simple function application, i.e., `(f >=> g) x`, not monadic composition.
 - If you have access to the value as a monad already, you can simply write: `ma >>= \x -> (f >=> g) x`
 
+## A Statement about types
+
+Type Constructors are just functions whose application creates type patterns, instead of evaluating something. Since they are functions, they are lazily evaluated to expand to only as much as is need to check a pattern. This allows for recursive type constructors.
+
+```haskell
+newtype Blah f a =  Stop a | B f (Blah f a)
+        ^^^^^^^^                  ^^^^^^^^
+           └────────────────────▶ Type Ctor (can be either Stop or a recursive B)
+```
+
 ## The Laws
 ## Stacking monads: Monad Transformers
 ## Applicative and Monad Design Principles
