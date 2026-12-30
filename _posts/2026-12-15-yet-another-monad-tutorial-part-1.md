@@ -9,6 +9,10 @@ draft: false
 
 _In this post, we will introduce the core ideas surrounding monads, building up from functors and applicatives. We will set up a useful (if imprecise) mental model to think about them without getting lost in the details. Instead of following canonical constructions of these ideas, we will attempt to build up intuition through elementary Lisp syntax, while deferring the static type enforcement aspects that you'd normally work with in, say, Haskell._
 
+- [Part One: Functors, Applicatives, and Monads in Lisp (this one)]({% post_url 2026-12-15-yet-another-monad-tutorial-part-1 %})
+- [Part Two: State Transformers]({% post_url 2026-12-19-yet-another-monad-tutorial-part-2 %})
+- [Part Three: Recursion, Laws, and Kleisli Composition]({% post_url 2026-12-19-yet-another-monad-tutorial-part-3 %})
+
 * TOC
 {:toc}
 

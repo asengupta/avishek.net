@@ -9,6 +9,10 @@ draft: false
 
 _In this post, we dive deeper into applicatives and monads through the State Transformer, where the box is no longer a static container, but a function from a state to a value and a new state. We will build up its functor, applicative, and monad versions from scratch. Then, we'll work through a running bank balance example in four variations, each wiring the same applicative chain differently: what the state carries, what the value carries, and how operator associativity groups the chain all affect what each step can and cannot do. Finally, we will use a State Applicative to run a set of validations which accumulate errors in a log, instead of stopping at the first failure._
 
+- [Part One: Functors, Applicatives, and Monads in Lisp]({% post_url 2026-12-15-yet-another-monad-tutorial-part-1 %})
+- [Part Two: State Transformers (this one)]({% post_url 2026-12-19-yet-another-monad-tutorial-part-2 %})
+- [Part Three: Recursion, Laws, and Kleisli Composition]({% post_url 2026-12-19-yet-another-monad-tutorial-part-3 %})
+
 This is the second part of a series. [Part 1]({% post_url 2026-12-15-yet-another-monad-tutorial-part-1 %}) built up an intuition for functors, applicatives, and monads using elementary Lisp syntax; here, we put those ideas to work on state transformers.
 
 **Note: I will use only Haskell for this article.**

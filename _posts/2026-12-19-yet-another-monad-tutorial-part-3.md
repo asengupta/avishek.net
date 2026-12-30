@@ -10,6 +10,10 @@ published: true
 
 _In this post, we continue with more State-based constructions: an applicative which uses recursive definitions to keep applying a State Transformer until it fails, and a State Monoid to contrast with the State Applicative. We'll then address some frequently asked questions about associativity, identities, the Functor-Applicative-Monad ladder, and how `do` differs from a flat `>>=` chain, and look at why some applicatives cannot be monads, and why some functors cannot be applicatives. Next, we'll look at Kleisli composition (the fish operator `>=>`) as an alternative notation to create argument-free monad constructions, and the laws that monads obey. Finally, we will see how to compose monads using Monad Transformers, because we might want to use properties of multiple monads on the same data._
 
+- [Part One: Functors, Applicatives, and Monads in Lisp]({% post_url 2026-12-15-yet-another-monad-tutorial-part-1 %})
+- [Part Two: State Transformers]({% post_url 2026-12-19-yet-another-monad-tutorial-part-2 %})
+- [Part Three: Recursion, Laws, and Kleisli Composition (this one)]({% post_url 2026-12-19-yet-another-monad-tutorial-part-3 %})
+
 Note: I will only use Haskell for this article.
 
 * TOC
