@@ -128,32 +128,7 @@ manyST st = alternative (pure (:) <*> st <*> (alternative (pure (:) <*> st <*> (
 
 It would recurse infinitely. Instead the recursive `manyST st` expression is deferred for evaluation, till the applicative operator catches a `[]` emitted by an ST which encounters `0` in its input state, and thus emits `[]` (no output value, no output state).
 
-## State Monoid
-
-- Applicatives assume that the LHS wrapped type is always `a -> b` (a function).
-- Applicatives have to be able to work with any `a`, `b`.
-
-- Monoids assume that both LHS and RHS wrapped types are the same `a`.
-- Monoids have type-specific `combine` for combining two values of type `a` into one.
-
-Accordingly, the following is an example of a state monoid, where the custom `combine` operation is `++`.
-
-```haskell
-infixl 4 |%|
-pureAcc = \bal -> ([], bal)
-deposit amt = \bal -> (["Deposited"], bal + amt)
-withdraw amt = \bal -> (["Withdrew"], bal - amt)
-
-stf |%| stx = \s -> let (f, sf) = stf s
-                        (x, sx) = stx sf
-                    in (f ++ x, sx)
-```
-You can run the above with:
-```haskell
-(pureAcc |%| deposit 300 |%| withdraw 700 |%| withdraw 200) 1000
-```
-
-## FAQ: Is Applicative's <*> associative?
+## FAQ: Is applicative composition (`<*>`) associative?
 
 **The short answer is no.**
 Associativity is the property saying that:
@@ -171,7 +146,7 @@ The answer is no, but another form holds:
 mf <*> (mg <*> ma) = ((.) <$> mf <*> mg) <*> ma
 ```
 
-## FAQ: Is Monadic composition (>>=) associative?
+## FAQ: is Monadic composition (`>>=`) associative?
 
 **The short answer is no.**
 Associativity is the property saying that:
@@ -237,7 +212,7 @@ bind::m a -> (a -> m b) -> m b
 bind = bindu <some-unwrap-function>
 ```
 
-Armed with this generic definition of bind, we can follow the chain of reasoning as below (note that the below has valid Haskell expressions, but isn't straight up compilable in GHC; it is more of a derivation):
+Armed with this generic definition of `bind`, we can follow the chain of reasoning as below (note that the below has valid Haskell expressions, but isn't straight up compilable in GHC; it is more of a derivation):
 
 ```haskell
 (>>=)::m a -> (a -> m b) -> m b

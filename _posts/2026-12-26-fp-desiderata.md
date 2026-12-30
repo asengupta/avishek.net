@@ -149,6 +149,31 @@ At this point, `foldlCPSRefactor` is basically the definition of `foldr`.
 ;; Run it like: (define c ((double-cps append-ds '(1 2 3 4)) (lambda(t) t)))
 ```
 
+## State Monoid
+
+- Applicatives assume that the LHS wrapped type is always `a -> b` (a function).
+- Applicatives have to be able to work with any `a`, `b`.
+
+- Monoids assume that both LHS and RHS wrapped types are the same `a`.
+- Monoids have type-specific `combine` for combining two values of type `a` into one.
+
+Accordingly, the following is an example of a state monoid, where the custom `combine` operation is `++`.
+
+```haskell
+infixl 4 |%|
+pureAcc = \bal -> ([], bal)
+deposit amt = \bal -> (["Deposited"], bal + amt)
+withdraw amt = \bal -> (["Withdrew"], bal - amt)
+
+stf |%| stx = \s -> let (f, sf) = stf s
+                        (x, sx) = stx sf
+                    in (f ++ x, sx)
+```
+You can run the above with:
+```haskell
+(pureAcc |%| deposit 300 |%| withdraw 700 |%| withdraw 200) 1000
+```
+
 ## Layered Operators and Converting LHS data into function for an Applicative chain
 
 [TODO]
