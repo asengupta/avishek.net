@@ -259,15 +259,43 @@ You will notice that I've avoided pedantically listing down laws like a checklis
 But there is a more useful way of framing the laws in a way that may motivate programmers actually using these techniques; namely, that these are rules for refactoring code using these techniques in a safe manner.
 
 ```haskell
-mf <*> mx = mf >>= \f -> fmap f mx
-mf <*> mx = mf >>= \f -> (mx >>= \x -> pure (f x))
-fmap f mx = pure f <*> mx
-f >=> g = \x -> f x >>= g
-id x = x
-(f.g) x
-f x
+-- FUNCTOR LAWS --
+fmap id mx = mx
+fmap (f.g) x = (fmap f).(fmap g) x
+
+-- APPLICATIVE LAWS --
+pure id <*> mx = mx
+pure f <*> pure x = pure (f x)
+mf <*> (mg <*> mx) = ((.) <$> mf <*> mg) <*> mx
+
+-- The two below are the same shape, but in the first one,
+-- mx can have an effect, so it will run first on RHS.
+mf <*> mx = (flip ($) <$> mx) <*> mf 
+mf <*> pure x = ($ x) <*> mf
+
+-- MONAD LAWS --
+pure x >>= f = f x
+
+-- mx's context and pure's context combine, pure contributes nothing, so mx's context remains on the RHS
+mx >>= pure = mx
+(mx >>= f) >>= g = mx >>= (\x -> f x >>= g)
 ```
 
+For good measure, some generic identities are shown below:
+
+```haskell
+-- Applicative with bind and fmap
+mf <*> mx = mf >>= \f -> fmap f mx
+
+-- Applicative with bind and pure
+mf <*> mx = mf >>= \f -> (mx >>= \x -> pure (f x))
+
+-- Functor with applicative and pure
+fmap f mx = pure f <*> mx
+
+-- Kleisli composition (see below)
+f >=> g = \x -> f x >>= g
+```
 ## Composing functions monadically: Kleisli Composition
 
 Monadic composition assumes that the left side is the data that will undergo a transformation decided by the right hand side function. Let's write a fictitious `bind` to derive an alternative way of composing a monad chain.
