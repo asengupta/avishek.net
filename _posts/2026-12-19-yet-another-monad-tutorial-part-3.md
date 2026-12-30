@@ -153,6 +153,8 @@ manyST st = alternative (pure (:) <*> st <*> manyST st) (pure [])
 
 ## Why some Functors cannot be Applicatives
 
+Important reminder: a type isn't an Applicative on its own. It's the type *together with* a particular `pure` and `<*>` that makes an Applicative, so the same type can be lawful with one choice and not with another.
+
 Consider a box which contains the value you want, plus an arbitrary string that you specify.
 
 ```haskell
@@ -207,8 +209,8 @@ ghci> pure id <*> Circle 10 "MyCircle"
 Circle 10 "DefaultLabelMyCircle"
 
 -- RHS of Identity Law
-ghci> Circle 30 "MyCircle"
-Circle 30 "MyCircle"
+ghci> Circle 10 "MyCircle"
+Circle 10 "MyCircle"
 
 -- LHS of Homomorphism Law
 ghci> pure (+10) <*> pure 20::Circle Int
@@ -220,8 +222,13 @@ Circle 30 "DefaultLabel"
 ```
 
 As you can see, the LHS and the RHS do not match up in either case.
+Note: `Circle` becomes a lawful Applicative if the default label is the empty string `""`. Whether `""` is a useful default is up to you. So it's this *instance* that breaks the laws, not the `Circle` type.
+
+For a type that can't be made an Applicative without changing its structure, look at `Data.Map`.
 
 ## Why some Applicatives cannot be Monads
+
+Important reminder: likewise, a type is a Monad only together with a particular `pure` and `>>=`.
 
 A box which does not store a value for its core type, cannot be a monad, because monadic composition needs the LHS core type value to decide what the right hand side box. Take the simplest example, an empty `Box`.
 
@@ -242,7 +249,8 @@ instance Monad Box where
    (What do we unbox to pass to "f"???)
 ```
 
-An examples of this is `Const`, which stores its data in its context, not as the core type value. This is also why in a `Maybe` monadic chain, if the LHS is `Nothing`, `>>=` has to short circuit, because `Nothing` carries no core type data (you can do something else in that situation to continue, but that would not make `Maybe` a monad).
+Strictly, `Box` *can* be made a lawful monad: defining `Box >>= f = Box` satisfies the laws, because every `f` must return `Box` anyway. As with `Circle` in the [section above](#why-some-functors-cannot-be-applicatives), I'm using it to build intuition, not as a strict counterexample. For a type that truly can't be a monad, see `Const`.
+This is also why in a `Maybe` monadic chain, if the LHS is `Nothing`, `>>=` has to short circuit, because `Nothing` carries no core type data to make a decision about the next monad in the chain (you can do something else in that situation to continue, but that would not make `Maybe` a monad).
 
 ## FAQ: Is applicative composition (`<*>`) associative?
 
@@ -364,10 +372,10 @@ This allows us to use `>=>` to create a monad chain absent the initial data argu
 Type Constructors are just functions whose application creates type patterns, instead of evaluating something. Since they are functions, they are lazily evaluated to expand to only as much as is need to check a pattern. This allows for recursive type constructors.
 
 ```haskell
-newtype Blah f a =  Stop a | B f (Blah f a)
-        ^^^▲^^^^                  ^^^^^^^^
-           │
-           └──────────────────── Type Ctor (can be either Stop or a recursive B)
+data Blah f a =  Stop a | B f (Blah f a)
+     ^^^▲^^^^                  ^^^^^^^^
+        │
+        └──────────────────── Type Ctor (can be either Stop or a recursive B)
 ```
 {: .diagram}
 
