@@ -10,6 +10,10 @@ published: false
 
 _In this post, we discuss Free and Freer monads in Haskell, which are tools for both declaratively composing workflows as well as flexible dependency injection._
 
+## Stacking monads: Monad Transformers
+## Applicative and Monad Design Principles
+## Applicative and Monadic Architecture???
+
 ```racket
 (define node-pure
   (λ(tag) (λ(data) (cons tag (cons data '()))))

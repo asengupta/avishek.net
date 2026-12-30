@@ -252,6 +252,57 @@ instance Monad Box where
 Strictly, `Box` *can* be made a lawful monad: defining `Box >>= f = Box` satisfies the laws, because every `f` must return `Box` anyway. As with `Circle` in the [section above](#why-some-functors-cannot-be-applicatives), I'm using it to build intuition, not as a strict counterexample. For a type that truly can't be a monad, see `Const`.
 This is also why in a `Maybe` monadic chain, if the LHS is `Nothing`, `>>=` has to short circuit, because `Nothing` carries no core type data to make a decision about the next monad in the chain (you can do something else in that situation to continue, but that would not make `Maybe` a monad).
 
+## Laws are Refactoring Rules
+
+You will notice that I've avoided pedantically listing down laws like a checklist in any of the monad posts so far. The reason is simple: I hate remembering laws, and they do not assist in building any kind of intuition (except for the most intuitive ones). I think only language lawyers love these things. From a practical standpoint, these are the analogs of the laws of normal function application / composition:
+
+But there is a more useful way of framing the laws in a way that may motivate programmers actually using these techniques; namely, that these are rules for refactoring code using these techniques in a safe manner.
+
+```haskell
+id x = x
+(f.g) x
+f x
+```
+
+## Composing functions monadically: Kleisli Composition
+
+Monadic composition assumes that the left side is the data that will undergo a transformation decided by the right hand side function. Let's write a fictitious `bind` to derive an alternative way of composing a monad chain.
+
+Note that I call this definition of `bind` fictitious because real implementations have cases where they directly return a monad representing failure or alternatives, without unwrapping. The intuition still holds, however.
+
+```haskell
+unwrap::m a -> a
+bindu::(m a -> a) -> m a -> (a -> m b) -> m b
+bindu unwrap ma f = f (unwrap ma)
+
+bind::m a -> (a -> m b) -> m b
+bind = bindu <some-unwrap-function>
+```
+
+Armed with this generic definition of `bind`, we can follow the chain of reasoning as below (note that the below has valid Haskell expressions, but isn't straight up compilable in GHC; it is more of a derivation):
+
+```haskell
+(>>=)::m a -> (a -> m b) -> m b
+ma >>= f >>= g = bind ma f >>= g
+= f (unwrap ma) >>= g
+= f a >>= g
+= (\x -> f x >>= g) a
+= (f >=> g) a
+```
+
+where `>=>` is the **"fish"** operator, or the **Kleisli compositor**, defined as:
+
+```haskell
+(>=>)::(a -> m b) -> (b -> m c) -> (a -> m c)
+f >=> g = \x -> f x >>= g
+```
+
+This allows us to use `>=>` to create a monad chain absent the initial data argument, so that this construction can be passed around freely before use; when the argument is provided, the following points hold:
+
+- The argument doesn't need to be boxed into a monad: the bare value suffices. 
+- The argument is passed in as simple function application, i.e., `(f >=> g) x`, not monadic composition.
+- If you have access to the value as a monad already, you can simply write: `ma >>= \x -> (f >=> g) x`
+
 ## FAQ: Is applicative composition (`<*>`) associative?
 
 **The short answer is no.**
@@ -327,46 +378,6 @@ Take the state transformer; a complete monad chain or an applicative chain can b
 Wiring: `infixl`/`infixr` only decides the grouping, meaning which STs are combined with which, and so which value each function ends up applied to.
 Evaluation: it's a dependency question, but in Haskell it starts from the demand, not from the input. When you ask for the result, Haskell works backwards to whatever that result depends on. Following those dependencies always leads to the leftmost ST first, because |^| runs stf s before stx: the right side needs the left side's output state. So the data flows forward from the outside input, but only as far as something actually needs it. If you ask only for the final balance, for example, the log functions are never applied at all.
 
-
-## Composing functions monadically: Kleisli Composition
-
-Monadic composition assumes that the left side is the data that will undergo a transformation decided by the right hand side function. Let's write a fictitious `bind` to derive an alternative way of composing a monad chain.
-
-Note that I call this definition of `bind` fictitious because real implementations have cases where they directly return a monad representing failure or alternatives, without unwrapping. The intuition still holds, however.
-
-```haskell
-unwrap::m a -> a
-bindu::(m a -> a) -> m a -> (a -> m b) -> m b
-bindu unwrap ma f = f (unwrap ma)
-
-bind::m a -> (a -> m b) -> m b
-bind = bindu <some-unwrap-function>
-```
-
-Armed with this generic definition of `bind`, we can follow the chain of reasoning as below (note that the below has valid Haskell expressions, but isn't straight up compilable in GHC; it is more of a derivation):
-
-```haskell
-(>>=)::m a -> (a -> m b) -> m b
-ma >>= f >>= g = bind ma f >>= g
-= f (unwrap ma) >>= g
-= f a >>= g
-= (\x -> f x >>= g) a
-= (f >=> g) a
-```
-
-where `>=>` is the **"fish"** operator, or the **Kleisli compositor**, defined as:
-
-```haskell
-(>=>)::(a -> m b) -> (b -> m c) -> (a -> m c)
-f >=> g = \x -> f x >>= g
-```
-
-This allows us to use `>=>` to create a monad chain absent the initial data argument, so that this construction can be passed around freely before use; when the argument is provided, the following points hold:
-
-- The argument doesn't need to be boxed into a monad: the bare value suffices. 
-- The argument is passed in as simple function application, i.e., `(f >=> g) x`, not monadic composition.
-- If you have access to the value as a monad already, you can simply write: `ma >>= \x -> (f >=> g) x`
-
 ## A Statement about types
 
 Type Constructors are just functions whose application creates type patterns, instead of evaluating something. Since they are functions, they are lazily evaluated to expand to only as much as is need to check a pattern. This allows for recursive type constructors.
@@ -379,8 +390,4 @@ data Blah f a =  Stop a | B f (Blah f a)
 ```
 {: .diagram}
 
-## The Laws
-## Stacking monads: Monad Transformers
-## Applicative and Monad Design Principles
-## Applicative and Monadic Architecture???
 
