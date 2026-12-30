@@ -119,14 +119,130 @@ alternative lhs rhs = ST (\inp ->
 
 The important thing to note is that we can write this recursive definition of `manyST` because Haskell lazily evaluates the full ST chain. Imagine what would happen if it eagerly tried to evaluate the whole chain:
 
-```
+```haskell
 manyST st = alternative (pure (:) <*> st <*> manyST st) (pure [])
 manyST st = alternative (pure (:) <*> st <*> (alternative (pure (:) <*> st <*> manyST st) (pure []))) (pure [])
 manyST st = alternative (pure (:) <*> st <*> (alternative (pure (:) <*> st <*> (alternative (pure (:) <*> st <*> manyST st) (pure []))) (pure []))) (pure [])
-... infinitely!!!
+-- ... infinitely!!!
 ```
 
 It would recurse infinitely. Instead the recursive `manyST st` expression is deferred for evaluation, till the applicative operator catches a `[]` emitted by an ST which encounters `0` in its input state, and thus emits `[]` (no output value, no output state).
+To illustrate more concretely, assume that at any stage in the recursion, the input state to `alternative` is `5`. Then, the following steps happen in one invocation of `manyST`:
+
+```haskell
+                                      ┌───────────── 2) "st" returns [(5, 4)] 
+                                      │   ┌───────── 3) "<*>" sees [(5, 4)], evaluates "manyST st"
+                                      ▼   ▼
+manyST st = alternative (pure (:) <*> st <*> manyST st) (pure [])
+                                      ▲        ▲ 
+                  1) "st" gets 5 ─────┘        └──── 4) "manyST st" is evaluated and expanded
+```
+{: .diagram}
+
+OK? Alternatively, if the input state to `alternative` is `0`, the following sequence of events happens:
+
+```haskell
+                                      ┌───────────── 2) "st" returns [] 
+                                      │   ┌───────── 3) "<*>" sees [], returns []
+                                      ▼   ▼
+manyST st = alternative (pure (:) <*> st <*> manyST st) (pure [])
+                                      ▲        ▲ 
+                  1) "st" gets 0 ─────┘        └──── 4) "manyST st" is never evaluated
+```
+{: .diagram}
+
+## Why some Functors cannot be Applicatives
+
+Consider a box which contains the value you want, plus an arbitrary string that you specify.
+
+```haskell
+data Circle a = Circle a String deriving Show
+c = Circle 10 "My Circle"
+```
+
+Maybe you want to modify the radius of this `Circle` with fmap, so you define `fmap` like so:
+
+```haskell
+instance Functor Circle where
+    fmap g (Circle r label) = (Circle (g r) label)
+fmap (+ 10) (Circle 10 "Label")
+```
+
+Question: when we write the `fmap` definition to construct the new `Circle`, how do we know the label of this new structure?
+Well, we don't need to, because we can simply pick the `label` of the original `Circle` structure.
+
+Now, suppose we want to treat `Circle` as an applicative, and do the same thing again, i.e., add `10` to its radius, but applicatively. We would write:
+
+```haskell
+pure (+ 10) <*> Circle 10 "MyCircle"
+```
+
+This means, we need to write `pure` to be able to box our function:
+
+```haskell
+instance Applicative Circle where
+    pure x = Circle x (what label should I put here? There is not default label!!!)
+    (Circle f fLabel) <*> (Circle r xlabel) = Circle (f r) (what do I do with "flabel" and "xlabel"???)
+```
+
+OK, you say, maybe we can just concatenate the two labels naively; while we are at it, we pick a "default" label. So we can then write:
+
+```haskell
+instance Applicative Circle where
+    pure x = Circle x "DefaultLabel"
+    (Circle f fLabel) <*> (Circle r xlabel) = Circle (f r) (fLabel ++ xlabel)
+```
+
+This will work, but it's not an applicative. This is because applicative types have to follow certain laws. In this case:
+
+```haskell
+pure id <*> mx = mx
+pure f <*> pure x = pure (f x)
+```
+The code below shows how the law is violated:
+
+```haskell
+-- LHS of Identity Law
+ghci> pure id <*> Circle 10 "MyCircle"
+Circle 10 "DefaultLabelMyCircle"
+
+-- RHS of Identity Law
+ghci> Circle 30 "MyCircle"
+Circle 30 "MyCircle"
+
+-- LHS of Homomorphism Law
+ghci> pure (+10) <*> pure 20::Circle Int
+Circle 30 "DefaultLabelDefaultLabel"
+
+-- RHS of Homomorphism Law
+ghci> pure ((+10) 20) ::Circle Int
+Circle 30 "DefaultLabel"
+```
+
+As you can see, the LHS and the RHS do not match up in either case.
+
+## Why some Applicatives cannot be Monads
+
+A box which does not store a value for its core type, cannot be a monad, because monadic composition needs the LHS core type value to decide what the right hand side box. Take the simplest example, an empty `Box`.
+
+```haskell
+data Box a = Box deriving Show
+
+instance Functor Box where
+    fmap _ _ = Box
+
+instance Applicative Box where
+    pure x = Box
+    mf <*> mx = Box
+
+instance Monad Box where
+    (Box ???) >>= f = f ???
+          ▲              ▲
+          └──────────────┘
+   (What do we unbox to pass to "f"???)
+```
+
+An examples of this is `Const`, which stores its data in its context, not as the core type value. This is also why in a `Maybe` monadic chain, if the LHS is `Nothing`, `>>=` has to short circuit, because `Nothing` carries no core type data (you can do something else in that situation to continue, but that would not make `Maybe` a monad).
 
 ## FAQ: Is applicative composition (`<*>`) associative?
 
@@ -175,14 +291,23 @@ f >=> g = \x -> f x >>= g
 
 ## FAQ: The Functor-Applicative-Monad Ladder
 ```text
-            ____Functor____
-           /               \
-     Pointed    Semiapplicative / Apply
-           \       /     \
-Monoid ◀── Applicative   Bind
-                   \     /
-                    Monad
+                           Functor
+                              │
+              ┌───────────────┴───────────────┐
+              ▼                               ▼
+           Pointed                 Semiapplicative / Apply
+     (Functor with pure)        ("Applicative without pure")
+              │                               │
+              └────────────┐     ┌────────────┴───────────┐
+                           ▼     ▼                        ▼
+    Monoid ◀───────────  Applicative                    Bind
+                              │                ("Monad without pure")
+                              │                           │
+                              └─────────────┬─────────────┘
+                                            ▼
+                                          Monad
 ```
+{: .diagram}
 
 ## FAQ: Differences between the flat `>>=` chain and the `do` form
 
@@ -194,8 +319,6 @@ Take the state transformer; a complete monad chain or an applicative chain can b
 Wiring: `infixl`/`infixr` only decides the grouping, meaning which STs are combined with which, and so which value each function ends up applied to.
 Evaluation: it's a dependency question, but in Haskell it starts from the demand, not from the input. When you ask for the result, Haskell works backwards to whatever that result depends on. Following those dependencies always leads to the leftmost ST first, because |^| runs stf s before stx: the right side needs the left side's output state. So the data flows forward from the outside input, but only as far as something actually needs it. If you ask only for the final balance, for example, the log functions are never applied at all.
 
-## Why some Applicatives cannot be Monads
-## Why some Functors cannot be Applicatives
 
 ## Composing functions monadically: Kleisli Composition
 
