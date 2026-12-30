@@ -378,16 +378,3 @@ Take the state transformer; a complete monad chain or an applicative chain can b
 Wiring: `infixl`/`infixr` only decides the grouping, meaning which STs are combined with which, and so which value each function ends up applied to.
 Evaluation: it's a dependency question, but in Haskell it starts from the demand, not from the input. When you ask for the result, Haskell works backwards to whatever that result depends on. Following those dependencies always leads to the leftmost ST first, because |^| runs stf s before stx: the right side needs the left side's output state. So the data flows forward from the outside input, but only as far as something actually needs it. If you ask only for the final balance, for example, the log functions are never applied at all.
 
-## A Statement about types
-
-Type Constructors are just functions whose application creates type patterns, instead of evaluating something. Since they are functions, they are lazily evaluated to expand to only as much as is need to check a pattern. This allows for recursive type constructors.
-
-```haskell
-data Blah f a =  Stop a | B f (Blah f a)
-     ^^^▲^^^^                  ^^^^^^^^
-        │
-        └──────────────────── Type Ctor (can be either Stop or a recursive B)
-```
-{: .diagram}
-
-

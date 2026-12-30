@@ -178,3 +178,15 @@ You can run the above with:
 
 [TODO]
 
+## A Statement about types
+
+Type Constructors are just functions whose application creates type patterns, instead of evaluating something. Since they are functions, they are lazily evaluated to expand to only as much as is need to check a pattern. This allows for recursive type constructors.
+
+```haskell
+data Blah f a =  Stop a | B f (Blah f a)
+     ^^^▲^^^^                  ^^^^^^^^
+        │
+        └──────────────────── Type Ctor (can be either Stop or a recursive B)
+```
+{: .diagram}
+
