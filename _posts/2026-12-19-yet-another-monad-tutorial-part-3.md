@@ -339,8 +339,6 @@ What does hold is:
 
 ## FAQ: Identities
 
-The first identity is where the applicative gets its name **"Monoidal Functor"**.
-
 ```haskell
 mf <*> mx = mf >>= \f -> fmap f mx
 mf <*> mx = mf >>= \f -> (mx >>= \x -> pure (f x))
