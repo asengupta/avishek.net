@@ -259,6 +259,10 @@ You will notice that I've avoided pedantically listing down laws like a checklis
 But there is a more useful way of framing the laws in a way that may motivate programmers actually using these techniques; namely, that these are rules for refactoring code using these techniques in a safe manner.
 
 ```haskell
+mf <*> mx = mf >>= \f -> fmap f mx
+mf <*> mx = mf >>= \f -> (mx >>= \x -> pure (f x))
+fmap f mx = pure f <*> mx
+f >=> g = \x -> f x >>= g
 id x = x
 (f.g) x
 f x
@@ -335,15 +339,6 @@ What does hold is:
 ```haskell
 (ma >>= fa) >>= fb = ma >>= (fa >=> fb)
 (ma >>= fa) >>= fb = ma >>= (\a -> fa a >>= fb)
-```
-
-## FAQ: Identities
-
-```haskell
-mf <*> mx = mf >>= \f -> fmap f mx
-mf <*> mx = mf >>= \f -> (mx >>= \x -> pure (f x))
-fmap f mx = pure f <*> mx
-f >=> g = \x -> f x >>= g
 ```
 
 ## FAQ: The Functor-Applicative-Monad Ladder
