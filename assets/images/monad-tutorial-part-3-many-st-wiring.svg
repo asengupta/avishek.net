@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1420 735" width="1420" height="735" font-family="Menlo, Consolas, monospace" font-size="13">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker></defs>
+<style>.w{fill:none;stroke:#333;stroke-width:1.5}.b{fill:#fff;stroke:#222;stroke-width:1.5}.n{fill:#f3f3f3;stroke:#222;stroke-width:1.5}.st{fill:none;stroke:#888;stroke-width:1.2;stroke-dasharray:5 4}.lz{fill:#fafafa;stroke:#222;stroke-width:1.5;stroke-dasharray:2 3}.t,.c{fill:#111}.v{fill:#1f5fa8}.s{fill:#a8501f}.sl{fill:#666;font-style:italic}</style>
+<rect width="100%" height="100%" fill="#fff"/>
+<rect class="st" x="90" y="42" width="1120" height="638" rx="4"/>
+<text class="sl" x="94" y="37.2" text-anchor="start">manyST st = alternative (pure (:) &lt;*&gt; st &lt;*&gt; manyST st) (pure [])</text>
+<rect class="st" x="130" y="108" width="840" height="418" rx="4"/>
+<text class="sl" x="134" y="103.2" text-anchor="start">LHS: pure (:) &lt;*&gt; st &lt;*&gt; manyST st</text>
+<text class="sl" x="150" y="552" text-anchor="start">RHS: pure []</text>
+<rect class="b" x="190" y="152" width="110" height="132" rx="4"/>
+<text class="c" x="245" y="222" text-anchor="middle">pure (:)</text>
+<rect class="b" x="370" y="328" width="100" height="88" rx="4"/>
+<text class="c" x="420" y="376" text-anchor="middle">st</text>
+<rect class="lz" x="530" y="394" width="140" height="110" rx="4"/>
+<text class="c" x="600" y="433.20000000000005" text-anchor="middle">manyST st</text>
+<text class="sl" x="600" y="464" text-anchor="middle">(lazy, not</text>
+<text class="sl" x="600" y="486" text-anchor="middle">expanded)</text>
+<rect class="n" x="570" y="152" width="100" height="132" rx="4"/>
+<text class="c" x="620" y="222" text-anchor="middle">n:_</text>
+<rect class="n" x="770" y="152" width="100" height="176" rx="4"/>
+<text class="c" x="820" y="244" text-anchor="middle">n:rest</text>
+<rect class="b" x="1030" y="152" width="140" height="418" rx="4"/>
+<text class="c" x="1100" y="200" text-anchor="middle">alternative</text>
+<text class="c" x="1100" y="266" text-anchor="middle">LHS gave a</text>
+<text class="c" x="1100" y="288" text-anchor="middle">result?</text>
+<text class="c" x="1100" y="332" text-anchor="middle">yes: LHS</text>
+<text class="c" x="1100" y="354" text-anchor="middle">no:  RHS</text>
+<rect class="b" x="370" y="570" width="120" height="88" rx="4"/>
+<text class="c" x="430" y="618" text-anchor="middle">pure []</text>
+<text class="s" x="20" y="222" text-anchor="start">n</text>
+<polyline class="w" points="30,218 190,218" marker-end="url(#a)"/>
+<polyline class="w" points="110,218 110,614 370,614" marker-end="url(#a)"/>
+<polyline class="w" points="300,174 570,174" marker-end="url(#a)"/>
+<text class="v" x="320" y="164.8" text-anchor="start">(:)</text>
+<polyline class="w" points="300,262 330,262 330,372 370,372" marker-end="url(#a)"/>
+<text class="s" x="340" y="362.8" text-anchor="start">n</text>
+<polyline class="w" points="470,350 510,350 510,240 570,240" marker-end="url(#a)"/>
+<text class="v" x="480" y="340.8" text-anchor="start">n</text>
+<polyline class="w" points="470,394 530,394" marker-end="url(#a)"/>
+<text class="s" x="480" y="384.79999999999995" text-anchor="start">n-1</text>
+<polyline class="w" points="670,218 770,218" marker-end="url(#a)"/>
+<text class="v" x="685" y="208.8" text-anchor="start">(n:_)</text>
+<polyline class="w" points="670,438 820,438 820,328" marker-end="url(#a)"/>
+<text class="v" x="690" y="428.79999999999995" text-anchor="start">rest</text>
+<polyline class="w" points="670,482 1030,482" marker-end="url(#a)"/>
+<text class="s" x="860" y="472.79999999999995" text-anchor="start">s'</text>
+<polyline class="w" points="870,240 1030,240" marker-end="url(#a)"/>
+<text class="v" x="890" y="230.8" text-anchor="start">n : rest</text>
+<polyline class="w" points="490,592 1070,592 1070,570" marker-end="url(#a)"/>
+<text class="v" x="610" y="582.8" text-anchor="start">[]</text>
+<polyline class="w" points="490,636 1110,636 1110,570" marker-end="url(#a)"/>
+<text class="s" x="610" y="626.8" text-anchor="start">n</text>
+<polyline class="w" points="1170,240 1340,240" marker-end="url(#a)"/>
+<text class="v" x="1350" y="244" text-anchor="start">Value</text>
+<polyline class="w" points="1170,482 1340,482" marker-end="url(#a)"/>
+<text class="s" x="1350" y="486" text-anchor="start">State'</text>
+<text class="v" x="90" y="717" text-anchor="start">value</text>
+<text class="s" x="160" y="717" text-anchor="start">state</text>
+<text class="sl" x="230" y="717" text-anchor="start">dotted box: recursive call, evaluated lazily (not expanded)</text>
+</svg>

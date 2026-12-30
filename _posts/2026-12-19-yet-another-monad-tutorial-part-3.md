@@ -4,8 +4,8 @@ author: avishek
 usemathjax: true
 mermaid: false
 tags: ["Monads", "Applicatives", "Functional Programming", "Haskell"]
-draft: true
-published: false
+draft: false
+published: true
 ---
 
 _In this post, we continue with more State-based constructions: an applicative which uses recursive definitions to keep applying a State Transformer until it fails, and a State Monoid to contrast with the State Applicative. We'll then address some frequently asked questions about associativity, identities, the Functor-Applicative-Monad ladder, and how `do` differs from a flat `>>=` chain, and look at why some applicatives cannot be monads, and why some functors cannot be applicatives. Next, we'll look at Kleisli composition (the fish operator `>=>`) as an alternative notation to create argument-free monad constructions, and the laws that monads obey. Finally, we will see how to compose monads using Monad Transformers, because we might want to use properties of multiple monads on the same data._
@@ -16,6 +16,76 @@ Note: I will only use Haskell for this article.
 {:toc}
 
 ## Infinite State Applicatives using recursive definitions
+
+In [Version 3: An operator for ergonomics]({% post_url 2026-12-19-yet-another-monad-tutorial-part-2 %}#version-3-an-operator-for-ergonomics), we saw how to get an operator to be applied countlessly. We did this by creating a new operator which kept converting the left hand side static box term into a function by `fmap`. We look at another way to run a similar chain, but the stop condition is based on some condition, i.e., we will not be constructing the chain by hand.
+
+Before we dive into the actual topic, let's write an `Either` or `Alternative` operator for a state transformer. The idea is straightforward; the left side is evaluated first, and its evaluated value and state are returned if it's not falsy. If it is, though, the evaluated right side's value and state are returned. The full 'alternative' expression will also be built as a state transformer over the left and right hand sides, because the input is not known till runtime. It looks like this:
+
+```haskell
+newtype MyST s a = ST (s -> [(a, s)])
+app (ST fn) state = fn state
+alternative::(MyST s a) -> (MyST s a) -> (MyST s a)
+alternative lhs rhs = ST (\inp ->
+                              case (app lhs inp) of
+                                [] -> app rhs inp
+                                res -> res
+                         )
+```
+
+For this recursion exercise, we will use a very simple problem to focus on the mechanism of the recursion rather than the complexity of the solution itself. We wish to create a list of the first _n_ natural numbers, reversed. That is, given `5`, we want to get `[5, 4, 3, 2, 1]`. In its simplest form, we could write something like:
+
+```haskell
+doubleFirstN::(Ord a, Num a) => a -> [a]
+doubleFirstN 0 = []
+doubleFirstN n = n : doubleFirstN (n - 1)
+```
+
+For the sake of demonstration, let us unnecessarily complicate this by replicating this logic through a state transformer wired up applicatively. If we were to build a composite ST out of this, we need to decide what the state and value channels carry.
+
+- The state being carried along is the argument in `doubleFirstN`. This should make sense because that is the only input to the ST.
+- The value being emitted by the ST would be the value that needs to be prepended to the rest of the to-be-generated list.
+- The `cons`ing part of the work will be done by a separate function. This function will applicatively compose the left and right hand sides of the `Cons` expression.
+
+Every new state transformer down the line receives as its state input a decremented input state of the immediate upstream ST. 
+
+```text
+
+                          manyST st  =  alternative (pure (:) <*> st <*> manyST st) (pure [])
+        ┌───────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+        │                                                                                                               │
+        │     LHS: pure (:) <*> st <*> manyST st                                                                        │
+        │   ┌───────────────────────────────────────────────────────────────────────────────────┐                       │
+        │   │                                                                                   │                       │
+        │   │     ┌──────────┐   (:)                    ┌─────────┐         ┌─────────┐         │     ┌─────────────┐   │
+        │   │     │          │─────────────────────────▶│         │         │         │         │     │             │   │
+        │   │     │          │                          │         │ (n:_)   │         │         │     │ alternative │   │
+State n─│─┬─│────▶│ pure (:) │                          │   n:_   │────────▶│         │ n : rest│     │             │   │
+        │ │ │     │          │                    ┌────▶│         │         │ n:rest  │─────────│────▶│             │───│────────────▶ Value
+        │ │ │     │          │──┐                 │     │         │         │         │         │     │ LHS gave a  │   │
+        │ │ │     └──────────┘  │                 │     └─────────┘         │         │         │     │ result?     │   │
+        │ │ │                   │                 │                         │         │         │     │             │   │
+        │ │ │                   │   ┌─────────┐ n │                         └─────────┘         │     │ yes: LHS    │   │
+        │ │ │                   │n  │         │───┘                              ▲              │     │ no:  RHS    │   │
+        │ │ │                   └──▶│   st    │n-1                               │              │     │             │   │
+        │ │ │                       │         │────▶+.............+              │              │     │             │   │
+        │ │ │                       └─────────┘     :  manyST st  :   rest       │              │     │             │   │
+        │ │ │                                       :             :──────────────┘              │     │             │   │
+        │ │ │                                       : (lazy, not  :                  State s'   │     │             │   │
+        │ │ │                                       :  expanded)  :─────────────────────────────│────▶│             │───│────────────▶ State'
+        │ │ │                                       +.............+                             │     │             │   │
+        │ │ └───────────────────────────────────────────────────────────────────────────────────┘     │             │   │
+        │ │   RHS: pure []                                                                            │             │   │
+        │ │                         ┌───────────┐                                                     └─────────────┘   │
+        │ │                         │           │               []  (Value)                              ▲   ▲          │
+        │ └────────────────────────▶│  pure []  │────────────────────────────────────────────────────────┘   │          │
+        │                           │           │────────────────────────────────────────────────────────────┘          │
+        │                           └───────────┘               n  (State)                                              │
+        └───────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+```
+{: .diagram}
+
+[![One step of manyST wiring, with the recursive call evaluated lazily](/assets/images/monad-tutorial-part-3-many-st-wiring.svg){: style="max-width: 100%; height: auto;"}](/assets/images/monad-tutorial-part-3-many-st-wiring.svg){: target="_blank" title="Click to open full size"}
 
 ```haskell
 newtype MyST s a = ST (s -> [(a, s)])
@@ -29,7 +99,6 @@ instance Functor (MyST s) where
 someST2 = ST (\s -> case s of
                       0 -> []
                       _ -> [(s, s-1)])
-dblDec = (\x -> x * 2) <$> someST2
 
 manyST st = alternative (pure (:) <*> st <*> manyST st) (pure [])
 
@@ -47,6 +116,17 @@ alternative lhs rhs = ST (\inp ->
                                 res -> res
                          )
 ```
+
+The important thing to note is that we can write this recursive definition of `manyST` because Haskell lazily evaluates the full ST chain. Imagine what would happen if it eagerly tried to evaluate the whole chain:
+
+```
+manyST st = alternative (pure (:) <*> st <*> manyST st) (pure [])
+manyST st = alternative (pure (:) <*> st <*> (alternative (pure (:) <*> st <*> manyST st) (pure []))) (pure [])
+manyST st = alternative (pure (:) <*> st <*> (alternative (pure (:) <*> st <*> (alternative (pure (:) <*> st <*> manyST st) (pure []))) (pure []))) (pure [])
+... infinitely!!!
+```
+
+It would recurse infinitely. Instead the recursive `manyST st` expression is deferred for evaluation, till the applicative operator catches a `[]` emitted by an ST which encounters `0` in its input state, and thus emits `[]` (no output value, no output state).
 
 ## State Monoid
 
@@ -75,7 +155,7 @@ You can run the above with:
 
 ## FAQ: Is Applicative's <*> associative?
 
-The short answer is no.
+**The short answer is no.**
 Associativity is the property saying that:
 
 ```haskell
@@ -93,7 +173,7 @@ mf <*> (mg <*> ma) = ((.) <$> mf <*> mg) <*> ma
 
 ## FAQ: Is Monadic composition (>>=) associative?
 
-The short answer is no.
+**The short answer is no.**
 Associativity is the property saying that:
 
 ```haskell
@@ -141,6 +221,7 @@ Evaluation: it's a dependency question, but in Haskell it starts from the demand
 
 ## Why some Applicatives cannot be Monads
 ## Why some Functors cannot be Applicatives
+
 ## Composing functions monadically: Kleisli Composition
 
 Monadic composition assumes that the left side is the data that will undergo a transformation decided by the right hand side function. Let's write a fictitious `bind` to derive an alternative way of composing a monad chain.
@@ -186,9 +267,11 @@ Type Constructors are just functions whose application creates type patterns, in
 
 ```haskell
 newtype Blah f a =  Stop a | B f (Blah f a)
-        ^^^^^^^^                  ^^^^^^^^
-           └────────────────────▶ Type Ctor (can be either Stop or a recursive B)
+        ^^^▲^^^^                  ^^^^^^^^
+           │
+           └──────────────────── Type Ctor (can be either Stop or a recursive B)
 ```
+{: .diagram}
 
 ## The Laws
 ## Stacking monads: Monad Transformers
