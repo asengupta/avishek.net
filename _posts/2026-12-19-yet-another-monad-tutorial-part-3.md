@@ -19,11 +19,11 @@ Note: I will only use Haskell for this article.
 * TOC
 {:toc}
 
-## Infinite State Applicatives using recursive definitions
+## Infinite State Applicatives using recursive functions
 
-In [Version 3: An operator for ergonomics]({% post_url 2026-12-19-yet-another-monad-tutorial-part-2 %}#version-3-an-operator-for-ergonomics), we saw how to get an operator to be applied countlessly. We did this by creating a new operator which kept converting the left hand side static box term into a function by `fmap`. We look at another way to run a similar chain, but the stop condition is based on some condition, i.e., we will not be constructing the chain by hand.
+In [Version 3: An operator for ergonomics]({% post_url 2026-12-19-yet-another-monad-tutorial-part-2 %}#version-3-an-operator-for-ergonomics), we saw how to get an operator to be applied countlessly. We did this by creating a new operator which kept converting the left hand side static box term into a function by `fmap`. We will build on top of this idea to run a similar chain, but the stop condition is based on some condition, i.e., we will not be constructing the chain by hand.
 
-Before we dive into the actual topic, let's write an `Either` or `Alternative` operator for a state transformer. The idea is straightforward; the left side is evaluated first, and its evaluated value and state are returned if it's not falsy. If it is, though, the evaluated right side's value and state are returned. The full 'alternative' expression will also be built as a state transformer over the left and right hand sides, because the input is not known till runtime. It looks like this:
+Before we dive into the actual topic, let's write an `Either` or `Alternative` operator for a state transformer. The idea is straightforward; the left side is evaluated first, and its evaluated value and state are returned if it's not semantically falsy (in this case, `[]`). If it is, though, the evaluated right side's value and state are returned. The full 'alternative' expression will also be built as a state transformer over the left and right hand sides, because the input is not known till runtime. It looks like this:
 
 ```haskell
 newtype MyST s a = ST (s -> [(a, s)])
@@ -39,14 +39,14 @@ alternative lhs rhs = ST (\inp ->
 For this recursion exercise, we will use a very simple problem to focus on the mechanism of the recursion rather than the complexity of the solution itself. We wish to create a list of the first _n_ natural numbers, reversed. That is, given `5`, we want to get `[5, 4, 3, 2, 1]`. In its simplest form, we could write something like:
 
 ```haskell
-doubleFirstN::(Ord a, Num a) => a -> [a]
-doubleFirstN 0 = []
-doubleFirstN n = n : doubleFirstN (n - 1)
+countDown::(Eq a, Num a) => a -> [a]
+countDown 0 = []
+countDown n = n : countDown (n - 1)
 ```
 
 For the sake of demonstration, let us unnecessarily complicate this by replicating this logic through a state transformer wired up applicatively. If we were to build a composite ST out of this, we need to decide what the state and value channels carry.
 
-- The state being carried along is the argument in `doubleFirstN`. This should make sense because that is the only input to the ST.
+- The state being carried along is the argument in `countDown`. This should make sense because that is the only input to the ST.
 - The value being emitted by the ST would be the value that needs to be prepended to the rest of the to-be-generated list.
 - The `cons`ing part of the work will be done by a separate function. This function will applicatively compose the left and right hand sides of the `Cons` expression.
 
@@ -150,10 +150,12 @@ OK? Alternatively, if the input state to `alternative` is `0`, the following seq
                                       │   ┌───────── 3) "<*>" sees [], returns []
                                       ▼   ▼
 manyST st = alternative (pure (:) <*> st <*> manyST st) (pure [])
-                                      ▲        ▲ 
-                  1) "st" gets 0 ─────┘        └──── 4) "manyST st" is never evaluated
+                                      ▲        ▲         ▲
+                  1) "st" gets 0 ─────┘        │         └──── 5) "alternative" sees [], runs "pure []", returns [([], 0)]
+                                               └──── 4) "manyST st" is never evaluated
 ```
 {: .diagram}
+
 
 ## Why some Functors cannot be Applicatives
 
@@ -187,7 +189,7 @@ This means, we need to write `pure` to be able to box our function:
 
 ```haskell
 instance Applicative Circle where
-    pure x = Circle x (what label should I put here? There is not default label!!!)
+    pure x = Circle x (what label should I put here? There is no default label!!!)
     (Circle f fLabel) <*> (Circle r xlabel) = Circle (f r) (what do I do with "flabel" and "xlabel"???)
 ```
 
@@ -234,7 +236,7 @@ For a type that can't be made an Applicative without changing its structure, loo
 
 Important reminder: likewise, a type is a Monad only together with a particular `pure` and `>>=`.
 
-A box which does not store a value for its core type, cannot be a monad, because monadic composition needs the LHS core type value to decide what the right hand side box. Take the simplest example, an empty `Box`.
+A box which does not store a value for its core type, cannot be a monad, because monadic composition needs the LHS core type value to decide what the right hand side box will be. Take the simplest example, an empty `Box`.
 
 ```haskell
 data Box a = Box deriving Show
@@ -258,14 +260,14 @@ This is also why in a `Maybe` monadic chain, if the LHS is `Nothing`, `>>=` has 
 
 ## Laws are Refactoring Rules
 
-You will notice that I've avoided pedantically listing down laws like a checklist in any of the monad posts so far. The reason is simple: I hate remembering laws, and they do not assist in building any kind of intuition (except for the most intuitive ones). I think only language lawyers love these things. From a practical standpoint, these are the analogs of the laws of normal function application / composition:
+You will notice that I've avoided pedantically listing down laws like a checklist in any of the monad posts so far. The reason is simple: I hate remembering laws, and they do not assist in building any kind of intuition (except for the most intuitive ones). I think only language lawyers love these things.
 
 But there is a more useful way of framing the laws in a way that may motivate programmers actually using these techniques; namely, that these are rules for refactoring code using these techniques in a safe manner.
 
 ```haskell
 -- FUNCTOR LAWS --
 fmap id mx = mx
-fmap (f.g) x = (fmap f).(fmap g) x
+fmap (f.g) x = ((fmap f).(fmap g)) x
 
 -- APPLICATIVE LAWS --
 pure id <*> mx = mx
@@ -275,7 +277,9 @@ mf <*> (mg <*> mx) = ((.) <$> mf <*> mg) <*> mx
 -- The two below are the same shape, but in the first one,
 -- mx can have an effect, so it will run first on RHS.
 mf <*> mx = (flip ($) <$> mx) <*> mf 
-mf <*> pure x = ($ x) <*> mf
+
+-- If we assume that `mx = pure x`, then we can rewrite the above like the following:
+mf <*> pure x = pure ($ x) <*> mf
 
 -- MONAD LAWS --
 pure x >>= f = f x
@@ -300,6 +304,7 @@ fmap f mx = pure f <*> mx
 -- Kleisli composition (see below)
 f >=> g = \x -> f x >>= g
 ```
+
 ## Composing functions monadically: Kleisli Composition
 
 Monadic composition assumes that the left side is the data that will undergo a transformation decided by the right hand side function. Let's write a fictitious `bind` to derive an alternative way of composing a monad chain.
@@ -337,7 +342,7 @@ This allows us to use `>=>` to create a monad chain absent the initial data argu
 
 - The argument doesn't need to be boxed into a monad: the bare value suffices. 
 - The argument is passed in as simple function application, i.e., `(f >=> g) x`, not monadic composition.
-- If you have access to the value as a monad already, you can simply write: `ma >>= \x -> (f >=> g) x`
+- If you have access to the value as a monad already, you can simply write: `ma >>= (f >=> g)`
 
 ## FAQ: Is applicative composition (`<*>`) associative?
 
@@ -357,7 +362,7 @@ The answer is no, but another form holds:
 mf <*> (mg <*> ma) = ((.) <$> mf <*> mg) <*> ma
 ```
 
-## FAQ: is Monadic composition (`>>=`) associative?
+## FAQ: Is Monadic composition (`>>=`) associative?
 
 **The short answer is no.**
 Associativity is the property saying that:
@@ -373,7 +378,55 @@ What does hold is:
 (ma >>= fa) >>= fb = ma >>= (\a -> fa a >>= fb)
 ```
 
+However, if we consider the Kleisli operator `>=>`, that is associative, i.e.:
+
+```haskell
+(f >=> g) >=> h = f >=> (g >=> h)
+```
+
+## FAQ: Differences between the flat `>>=` chain and the `do` form
+
+Assume that `mx = pure x`, and consider the chain:
+
+```haskell
+mx >>= f >>= g
+= (mx >>= f) >>= g
+```
+Because of the left associativity of `>>=`, the above code acts as if `f` created its own independent chain, got the result, and returned the monad, which is now fed to `g`. `g`'s composition is not nested inside `f`, so `g` cannot see `f`'s inputs (which it could have if it was inside `f`'s `do`, for instance). `g` never gets access to the original `x`.
+
+Now consider the nested `do` form:
+
+```haskell
+do x <- mx
+   do y <- f x
+      g y
+
+= mx >>= (\x -> f x >>= (\y -> g y))
+```
+
+Here, since `g` is chained with the result of `f x` inside the scope of `do x <- mx...`, it has access to the original `x` as well.
+
+To drive home this point further, assume there is a function `h` which requires two arguments, and we want it to use both `x` and `y`, then we can write the `do` form as:
+
+```haskell
+do x <- mx
+   do y <- f x
+      h x y
+
+= mx >>= (\x -> f x >>= (\y -> h x y))
+```
+
+Whereas there is no way for us to do the same using just the `mx >>= f >>= h` form; `h` is always only passed the result of the most immediate upstream result. It does not have access to any further upstream values.
+
 ## FAQ: The Functor-Applicative-Monad Ladder
+
+This is mostly for academic interest. This diagram comes from my asking the following sorts of questions:
+- What happens when an applicative does not have a `pure`? Is it still a useful construct?
+- What if a monad does not have a `pure`? Is it still a useful thing?
+- Is there such a thing as a functor with a `pure`?
+
+You can find a much more comprehensive diagram and rigorous discussion in the [Typeclassopedia](https://wiki.haskell.org/index.php?title=Typeclassopedia) page.
+
 ```text
                            Functor
                               │
@@ -392,14 +445,4 @@ What does hold is:
                                           Monad
 ```
 {: .diagram}
-
-## FAQ: Differences between the flat `>>=` chain and the `do` form
-
-`do` creates subchains (whose final result feeds back into the main chain). So `x >>= f1 >>= f2 >>= f3`. It's as if `f1` created its own independent subchain, got the result, and returned the monad, which is now fed to `f2`. Also, in this case, `f2`'s composition is not nested inside `f1`, `f3`'s composition is not nested inside `f2`, so `f3` cannot see `f1`'s inputs (which it could have if it was inside `f1`'s `do`, for instance).
-
-## Monad / Applicative composition is always immediate, chain execution is type dependent
-
-Take the state transformer; a complete monad chain or an applicative chain can be built, but the actual execution only happens when the final composite state transformer is fed an input state.
-Wiring: `infixl`/`infixr` only decides the grouping, meaning which STs are combined with which, and so which value each function ends up applied to.
-Evaluation: it's a dependency question, but in Haskell it starts from the demand, not from the input. When you ask for the result, Haskell works backwards to whatever that result depends on. Following those dependencies always leads to the leftmost ST first, because |^| runs stf s before stx: the right side needs the left side's output state. So the data flows forward from the outside input, but only as far as something actually needs it. If you ask only for the final balance, for example, the log functions are never applied at all.
 

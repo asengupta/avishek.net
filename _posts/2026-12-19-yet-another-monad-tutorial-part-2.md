@@ -609,9 +609,12 @@ ghci> (purePerson Person <%> checkName "" <%> checkAge 10) []
 
 Note that the chain does not stop at the first failure; once a failure is reached everything beyond is reported as failure, but all the validations still run. Only the last failure shows up in the value channel, and the log in the state contains all the validation failure messages.
 
-## Conclusion, and Hints for Understanding
+## Conclusion, and Hints for reasoning about evaluation and execution
 
+Take the state transformer; a complete monad chain or an applicative chain is built immediately, but the actual execution only happens when the final composite state transformer is fed an input state. Conversely, if the monad is a static type, the binding of the monads happens at the same time as the semantic evaluation of the monad chain.
+
+Wiring: `infixl`/`infixr` only decides the grouping, meaning which STs are combined with which, and so which value each function ends up applied to.
+
+Regarding evaluation: it's a dependency question, but in Haskell it starts from the demand, not from the input. When you ask for the result, Haskell works backwards to whatever that result depends on. Following those dependencies always leads to the leftmost ST first, because |^| runs stf s before stx: the right side needs the left side's output state. So the data flows forward from the outside input, but only as far as something actually needs it. If you ask only for the final balance, for example, the log functions are never applied at all.
 The most rewarding way of understanding how all the wiring works, is to grab a pen and paper, and sketch out the wiring, and then trace how data flows through a given execution, assuming a particular input. It immediately gives you a sense of what fires before, what fires after. Even though I've traced out quite a bit to make the explanations more lucid, nothing beats trying it out yourself; it internalises some of the ideas that mere reading cannot.
-
-Part 3 (coming soon) will cover using an `alternative` to build recursive applicative chains, the State Monoid, the Kleisli operator, the functor / applicative / monad laws, Monad Transformers, and several FAQs based on doubts and confusion that I myself encountered when learning this topic.
 
