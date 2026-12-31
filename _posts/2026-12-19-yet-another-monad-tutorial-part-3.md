@@ -446,3 +446,13 @@ You can find a much more comprehensive diagram and rigorous discussion in the [T
 ```
 {: .diagram}
 
+## Conclusion
+
+We started with a recursive applicative, `manyST`, which only works because Haskell evaluates lazily: the recursive call sits in the wiring unexpanded, and is only opened up when an upstream state transformer actually produces a value for it. When the state runs out, `alternative` falls back to `pure []`, and the whole chain unwinds into a list.
+
+We then built boxes designed to break. `Circle` showed that whether something is an applicative depends on the `pure` and `<*>` you pick, not just on the type. `Box` showed why a monad needs a value inside the box: `>>=` has to hand something to the next function so that it can decide what the next box is, and `Maybe` short-circuits on `Nothing` for exactly that reason.
+
+Rather than memorising the laws, I find it more useful to read them as refactoring rules: they are what make it safe to inline, extract, or regroup pieces of a chain without changing what it does. The Kleisli composition is the cleanest way to see this for monads; with `>=>`, the monad laws reduce to "`pure` does nothing" and grouping doesn't matter.
+
+As with the previous posts, the best way to make any of this stick is to take a small example, sketch out the wiring on paper, and trace a concrete input through it.
+
