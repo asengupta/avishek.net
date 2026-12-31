@@ -149,6 +149,8 @@ At this point, `foldlCPSRefactor` is basically the definition of `foldr`.
 ;; Run it like: (define c ((double-cps append-ds '(1 2 3 4)) (lambda(t) t)))
 ```
 
+When you get `c`, it will contain two functions: one which returns the result of the current step, and the other one gives you the next step to run.
+
 ## State Monoid
 
 - Applicatives assume that the LHS wrapped type is always `a -> b` (a function).
@@ -174,15 +176,11 @@ You can run the above with:
 (pureAcc |%| deposit 300 |%| withdraw 700 |%| withdraw 200) 1000
 ```
 
-## Layered Operators and Converting LHS data into function for an Applicative chain
-
-[TODO]
-
 ## A Statement about types
 
 Type Constructors are just functions whose application creates type patterns, instead of evaluating something. Since they are functions, they are lazily evaluated to expand to only as much as is need to check a pattern. This allows for recursive type constructors.
 
-```haskell
+```text
 data Blah f a =  Stop a | B f (Blah f a)
      ^^^▲^^^^                  ^^^^^^^^
         │
