@@ -133,7 +133,7 @@ manyST st = alternative (pure (:) <*> st <*> (alternative (pure (:) <*> st <*> (
 It would recurse infinitely. Instead the recursive `manyST st` expression is deferred for evaluation, till the applicative operator catches a `[]` emitted by an ST which encounters `0` in its input state, and thus emits `[]` (no output value, no output state).
 To illustrate more concretely, assume that at any stage in the recursion, the input state to `alternative` is `5`. Then, the following steps happen in one invocation of `manyST`:
 
-```haskell
+```text
                                       ┌───────────── 2) "st" returns [(5, 4)] 
                                       │   ┌───────── 3) "<*>" sees [(5, 4)], evaluates "manyST st"
                                       ▼   ▼
@@ -145,7 +145,7 @@ manyST st = alternative (pure (:) <*> st <*> manyST st) (pure [])
 
 OK? Alternatively, if the input state to `alternative` is `0`, the following sequence of events happens:
 
-```haskell
+```text
                                       ┌───────────── 2) "st" returns [] 
                                       │   ┌───────── 3) "<*>" sees [], returns []
                                       ▼   ▼
