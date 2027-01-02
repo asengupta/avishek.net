@@ -388,6 +388,8 @@ fmap f mx = pure f <*> mx
 f >=> g = \x -> f x >>= g
 ```
 
+(I may expand this section later.)
+
 ## Composing functions monadically: Kleisli Composition
 
 Monadic composition assumes that the left side is the data that will undergo a transformation decided by the right hand side function. Let's write a fictitious `bind` to derive an alternative way of composing a monad chain.
@@ -501,9 +503,11 @@ do x <- mx
 
 Whereas there is no way for us to do the same using just the `mx >>= f >>= h` form; `h` is always only passed the result of the most immediate upstream result. It does not have access to any further upstream values.
 
-## FAQ: The Functor-Applicative-Monad Ladder
+## FAQ: What other Functor/Applicative/Monad-like structures are there?
 
-This is mostly for academic interest. This diagram comes from my asking the following sorts of questions:
+In a word, many! I won't go into them, but it's worth noting several variations of the structures we have already looked at; specifically, the variations which do or do not have `pure` as part of their definition, specifically **Pointed**, **Semiapplicative**, and **Bind**.
+
+This is mostly for academic interest. This FAQ originally arose from my asking the following sorts of questions:
 - What happens when an applicative does not have a `pure`? Is it still a useful construct?
 - What if a monad does not have a `pure`? Is it still a useful thing?
 - Is there such a thing as a functor with a `pure`?
