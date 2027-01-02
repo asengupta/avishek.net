@@ -23,7 +23,38 @@ Note: I will only use Haskell for this article.
 
 In [Version 3: An operator for ergonomics]({% post_url 2026-12-19-yet-another-monad-tutorial-part-2 %}#version-3-an-operator-for-ergonomics), we saw how to get an operator to be applied countlessly. We did this by creating a new operator which kept converting the left hand side static box term into a function by `fmap`. We will build on top of this idea to run a similar chain, but the stop condition is based on some condition, i.e., we will not be constructing the chain by hand.
 
-Before we dive into the actual topic, let's write an `Either` or `Alternative` operator for a state transformer. The idea is straightforward; the left side is evaluated first, and its evaluated value and state are returned if it's not semantically falsy (in this case, `[]`). If it is, though, the evaluated right side's value and state are returned. The full 'alternative' expression will also be built as a state transformer over the left and right hand sides, because the input is not known till runtime. It looks like this:
+For this recursion exercise, we will use a very simple problem to focus on the mechanism of the recursion rather than the complexity of the solution itself. We wish to create a list of the first _n_ natural numbers, reversed. That is, given `5`, we want to get `[5, 4, 3, 2, 1]`. In its simplest form, we could write something like:
+
+```haskell
+countDown::(Eq a, Num a) => a -> [a]
+countDown 0 = []
+countDown n = n : countDown (n - 1)
+```
+
+Let's write out an initial version of `maybe`. This will be an infinite loop.
+
+```haskell
+many::Applicative f => f a -> f [a] 
+many x = pure (:) <*> x <*> manyMaybe x
+```
+
+You can run the above with `manyMaybe (Just 20)` (remember to break out of it, since this will never stop). If you trace its execution, you'd get:
+
+```haskell
+pure (:) <*> Just 20 <*> many (Just 20)
+pure (:) <*> Just 20 <*> (pure (:) <*> Just 20 <*> many (Just 20))
+pure (:) <*> Just 20 <*> (pure (:) <*> Just 20 <*> (pure (:) <*> Just 20 <*> many (Just 20)))
+-- ...and so on
+```
+
+To terminate this chain, we need two things common to any recursive process:
+
+- Something to check for a stop condition
+- Something to modify the data at each recursive stage, so that it gets closer to the stop condition
+
+The first requirement is straightforward; the second one requires us to perform some computation between the operators. But currently we have only static `Maybe` boxes in the expression. We need to thus migrate the monad to use functions; as it turns out, using the state transformer works.
+
+We will do both in one go; let's write the state transformer (the bog-standard defintion will do) and its `Either` or `Alternative` operator. The idea is straightforward; the left side is evaluated first, and its evaluated value and state are returned if it's not semantically falsy (in this case, `[]`). If it is, though, the evaluated right side's value and state are returned. The full 'alternative' expression will also be built as a state transformer over the left and right hand sides, because the input is not known till runtime. It looks like this:
 
 ```haskell
 newtype MyST s a = ST (s -> [(a, s)])
@@ -36,19 +67,36 @@ alternative lhs rhs = ST (\inp ->
                          )
 ```
 
-For this recursion exercise, we will use a very simple problem to focus on the mechanism of the recursion rather than the complexity of the solution itself. We wish to create a list of the first _n_ natural numbers, reversed. That is, given `5`, we want to get `[5, 4, 3, 2, 1]`. In its simplest form, we could write something like:
+We also need to make it into an applicative type, so this means implementing the `Functor` and `Applicative` typeclasses. They are just bog-standard implementations of the actual Haskell standard state transformer type:
 
 ```haskell
-countDown::(Eq a, Num a) => a -> [a]
-countDown 0 = []
-countDown n = n : countDown (n - 1)
+instance Functor (MyST s) where
+  fmap g (ST fn) = ST (\inp -> case (fn inp) of
+                              [] -> []
+                              [(v, s')] -> [(g v, s')]
+
 ```
 
-For the sake of demonstration, let us unnecessarily complicate this by replicating this logic through a state transformer wired up applicatively. If we were to build a composite ST out of this, we need to decide what the state and value channels carry.
+If we were to build a composite ST out of this, we need to decide what the state and value channels carry.
 
 - The state being carried along is the argument in `countDown`. This should make sense because that is the only input to the ST.
 - The value being emitted by the ST would be the value that needs to be prepended to the rest of the to-be-generated list.
-- The `cons`ing part of the work will be done by a separate function. This function will applicatively compose the left and right hand sides of the `Cons` expression.
+- The `cons`ing part of the work will be done by the `many` we have already written. If you see `many`, you will see that it already works for any applicative type (`Maybe`, State Transformer, etc.).
+
+Now the decrementing part:
+
+```haskell
+someST2 = ST (\s -> case s of
+                      0 -> []
+                      _ -> [(s, s-1)])
+
+instance Applicative (MyST s) where
+  pure x = ST (\s -> [(x, s)])
+  sf <*> sx = ST(\inp -> case (app sf inp) of
+                      [] -> []
+                      [(fv, fs)] -> app (fv <$> sx) fs
+      )
+```
 
 Every new state transformer down the line receives as its state input a decremented input state of the immediate upstream ST. 
 
@@ -91,6 +139,8 @@ State n─│─┬─│────▶│ pure (:) │                        
 
 [![One step of manyST wiring, with the recursive call evaluated lazily](/assets/images/monad-tutorial-part-3-many-st-wiring.svg){: style="max-width: 100%; height: auto;"}](/assets/images/monad-tutorial-part-3-many-st-wiring.svg){: target="_blank" title="Click to open full size"}
 
+Putting all the code above together, we get:
+
 ```haskell
 newtype MyST s a = ST (s -> [(a, s)])
 app (ST fn) state = fn state
@@ -104,7 +154,7 @@ someST2 = ST (\s -> case s of
                       0 -> []
                       _ -> [(s, s-1)])
 
-manyST st = alternative (pure (:) <*> st <*> manyST st) (pure [])
+many st = alternative (pure (:) <*> st <*> many st) (pure [])
 
 instance Applicative (MyST s) where
   pure x = ST (\s -> [(x, s)])
