@@ -3,16 +3,16 @@
 <style>.w{fill:none;stroke:#333;stroke-width:1.5}.b{fill:#fff;stroke:#222;stroke-width:1.5}.n{fill:#f3f3f3;stroke:#222;stroke-width:1.5}.st{fill:none;stroke:#888;stroke-width:1.2;stroke-dasharray:5 4}.lz{fill:#fafafa;stroke:#222;stroke-width:1.5;stroke-dasharray:2 3}.t,.c{fill:#111}.v{fill:#1f5fa8}.s{fill:#a8501f}.sl{fill:#666;font-style:italic}</style>
 <rect width="100%" height="100%" fill="#fff"/>
 <rect class="st" x="90" y="42" width="1120" height="638" rx="4"/>
-<text class="sl" x="94" y="37.2" text-anchor="start">manyST st = alternative (pure (:) &lt;*&gt; st &lt;*&gt; manyST st) (pure [])</text>
+<text class="sl" x="94" y="37.2" text-anchor="start">many st = alternative (pure (:) &lt;*&gt; st &lt;*&gt; many st) (pure [])</text>
 <rect class="st" x="130" y="108" width="840" height="418" rx="4"/>
-<text class="sl" x="134" y="103.2" text-anchor="start">LHS: pure (:) &lt;*&gt; st &lt;*&gt; manyST st</text>
+<text class="sl" x="134" y="103.2" text-anchor="start">LHS: pure (:) &lt;*&gt; st &lt;*&gt; many st</text>
 <text class="sl" x="150" y="552" text-anchor="start">RHS: pure []</text>
 <rect class="b" x="190" y="152" width="110" height="132" rx="4"/>
 <text class="c" x="245" y="222" text-anchor="middle">pure (:)</text>
 <rect class="b" x="370" y="328" width="100" height="88" rx="4"/>
 <text class="c" x="420" y="376" text-anchor="middle">st</text>
 <rect class="lz" x="530" y="394" width="140" height="110" rx="4"/>
-<text class="c" x="600" y="433.20000000000005" text-anchor="middle">manyST st</text>
+<text class="c" x="600" y="433.20000000000005" text-anchor="middle">many st</text>
 <text class="sl" x="600" y="464" text-anchor="middle">(lazy, not</text>
 <text class="sl" x="600" y="486" text-anchor="middle">expanded)</text>
 <rect class="n" x="570" y="152" width="100" height="132" rx="4"/>

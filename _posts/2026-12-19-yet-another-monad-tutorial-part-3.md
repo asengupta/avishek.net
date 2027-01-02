@@ -31,14 +31,14 @@ countDown 0 = []
 countDown n = n : countDown (n - 1)
 ```
 
-Let's write out an initial version of `maybe`. This will be an infinite loop.
+Let's write out an initial version of `many`. This will be an infinite loop.
 
 ```haskell
 many::Applicative f => f a -> f [a] 
-many x = pure (:) <*> x <*> manyMaybe x
+many x = pure (:) <*> x <*> many x
 ```
 
-You can run the above with `manyMaybe (Just 20)` (remember to break out of it, since this will never stop). If you trace its execution, you'd get:
+You can run the above with `many (Just 20)` (remember to break out of it, since this will never stop). If you trace its execution, you'd get:
 
 ```haskell
 pure (:) <*> Just 20 <*> many (Just 20)
@@ -54,17 +54,11 @@ To terminate this chain, we need two things common to any recursive process:
 
 The first requirement is straightforward; the second one requires us to perform some computation between the operators. But currently we have only static `Maybe` boxes in the expression. We need to thus migrate the monad to use functions; as it turns out, using the state transformer works.
 
-We will do both in one go; let's write the state transformer (the bog-standard defintion will do) and its `Either` or `Alternative` operator. The idea is straightforward; the left side is evaluated first, and its evaluated value and state are returned if it's not semantically falsy (in this case, `[]`). If it is, though, the evaluated right side's value and state are returned. The full 'alternative' expression will also be built as a state transformer over the left and right hand sides, because the input is not known till runtime. It looks like this:
+We will do both in one go; let's write the state transformer (the bog-standard definition will do):
 
 ```haskell
 newtype MyST s a = ST (s -> [(a, s)])
 app (ST fn) state = fn state
-alternative::(MyST s a) -> (MyST s a) -> (MyST s a)
-alternative lhs rhs = ST (\inp ->
-                              case (app lhs inp) of
-                                [] -> app rhs inp
-                                res -> res
-                         )
 ```
 
 We also need to make it into an applicative type, so this means implementing the `Functor` and `Applicative` typeclasses. They are just bog-standard implementations of the actual Haskell standard state transformer type:
@@ -74,21 +68,7 @@ instance Functor (MyST s) where
   fmap g (ST fn) = ST (\inp -> case (fn inp) of
                               [] -> []
                               [(v, s')] -> [(g v, s')]
-
-```
-
-If we were to build a composite ST out of this, we need to decide what the state and value channels carry.
-
-- The state being carried along is the argument in `countDown`. This should make sense because that is the only input to the ST.
-- The value being emitted by the ST would be the value that needs to be prepended to the rest of the to-be-generated list.
-- The `cons`ing part of the work will be done by the `many` we have already written. If you see `many`, you will see that it already works for any applicative type (`Maybe`, State Transformer, etc.).
-
-Now the decrementing part:
-
-```haskell
-someST2 = ST (\s -> case s of
-                      0 -> []
-                      _ -> [(s, s-1)])
+                      )
 
 instance Applicative (MyST s) where
   pure x = ST (\s -> [(x, s)])
@@ -98,14 +78,59 @@ instance Applicative (MyST s) where
       )
 ```
 
+Next, we need an `Either` or `Alternative` operator. In fact, we can make `alternative` apply to all Applicative types, by putting it in a typeclass:
+
+```haskell
+class Applicative t => Alternate (t::Type -> Type) where
+  empty::t a
+  alternative::t a -> t a -> t a
+```
+
+`empty` is the box representing failure; we won't need it here, but it completes the definition.
+
+We will also need to make MyST implement the `Alternate` typeclass. The idea is straightforward; the left side is evaluated first, and its evaluated value and state are returned if it's not semantically falsy (in this case, `[]`). If it is, though, the evaluated right side's value and state are returned. The full 'alternative' expression will also be built as a state transformer over the left and right hand sides, because the input is not known till runtime.
+
+```haskell
+instance Alternate (MyST s) where
+    empty = ST (\_ -> [])
+    alternative lhs rhs = ST (\inp ->
+                              case (app lhs inp) of
+                                [] -> app rhs inp
+                                res -> res
+                           )
+```
+
+If we were to build a composite ST out of this, we need to decide what the state and value channels carry.
+
+- The state being carried along is the argument in `countDown`. This should make sense because that is the only input to the ST.
+- The value being emitted by the ST would be the value that needs to be prepended to the rest of the to-be-generated list.
+- The `cons`ing part of the work will be done by `many`. The version we wrote earlier never stops, so we plug the stop condition into it using `alternative`: if the left side fails, we fall back to `pure []`, which ends the list.
+
+```haskell
+many::Alternate f => f a -> f [a]
+many st = alternative (pure (:) <*> st <*> many st) (pure [])
+```
+
+Note that `many` still works for any type which implements `Alternate`, not just our state transformer.
+
+Now the decrementing part:
+
+```haskell
+someST2 = ST (\s -> case s of
+                      0 -> []
+                      _ -> [(s, s-1)])
+```
+
+`someST2` emits the current state as its value, and passes on the state decremented by one. When the state reaches `0`, it emits `[]` (no value, no state), which is what makes `alternative` fall back to `pure []`.
+
 Every new state transformer down the line receives as its state input a decremented input state of the immediate upstream ST. 
 
 ```text
 
-                          manyST st  =  alternative (pure (:) <*> st <*> manyST st) (pure [])
+                          many st  =  alternative (pure (:) <*> st <*> many st) (pure [])
         ┌───────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
         │                                                                                                               │
-        │     LHS: pure (:) <*> st <*> manyST st                                                                        │
+        │     LHS: pure (:) <*> st <*> many st                                                                          │
         │   ┌───────────────────────────────────────────────────────────────────────────────────┐                       │
         │   │                                                                                   │                       │
         │   │     ┌──────────┐   (:)                    ┌─────────┐         ┌─────────┐         │     ┌─────────────┐   │
@@ -120,7 +145,7 @@ State n─│─┬─│────▶│ pure (:) │                        
         │ │ │                   │n  │         │───┘                              ▲              │     │ no:  RHS    │   │
         │ │ │                   └──▶│   st    │n-1                               │              │     │             │   │
         │ │ │                       │         │────▶+.............+              │              │     │             │   │
-        │ │ │                       └─────────┘     :  manyST st  :   rest       │              │     │             │   │
+        │ │ │                       └─────────┘     :   many st   :   rest       │              │     │             │   │
         │ │ │                                       :             :──────────────┘              │     │             │   │
         │ │ │                                       : (lazy, not  :                  State s'   │     │             │   │
         │ │ │                                       :  expanded)  :─────────────────────────────│────▶│             │───│────────────▶ State'
@@ -137,11 +162,13 @@ State n─│─┬─│────▶│ pure (:) │                        
 ```
 {: .diagram}
 
-[![One step of manyST wiring, with the recursive call evaluated lazily](/assets/images/monad-tutorial-part-3-many-st-wiring.svg){: style="max-width: 100%; height: auto;"}](/assets/images/monad-tutorial-part-3-many-st-wiring.svg){: target="_blank" title="Click to open full size"}
+[![One step of many wiring, with the recursive call evaluated lazily](/assets/images/monad-tutorial-part-3-many-st-wiring.svg){: style="max-width: 100%; height: auto;"}](/assets/images/monad-tutorial-part-3-many-st-wiring.svg){: target="_blank" title="Click to open full size"}
 
 Putting all the code above together, we get:
 
 ```haskell
+import Data.Kind (Type)
+
 newtype MyST s a = ST (s -> [(a, s)])
 app (ST fn) state = fn state
 
@@ -154,6 +181,7 @@ someST2 = ST (\s -> case s of
                       0 -> []
                       _ -> [(s, s-1)])
 
+many::Alternate f => f a -> f [a]
 many st = alternative (pure (:) <*> st <*> many st) (pure [])
 
 instance Applicative (MyST s) where
@@ -163,46 +191,51 @@ instance Applicative (MyST s) where
                       [(fv, fs)] -> app (fv <$> sx) fs
       )
 
-alternative::(MyST s a) -> (MyST s a) -> (MyST s a)
-alternative lhs rhs = ST (\inp ->
+class Applicative t => Alternate (t::Type -> Type) where
+  empty::t a
+  alternative::t a -> t a -> t a
+
+instance Alternate (MyST s) where
+    empty = ST (\_ -> [])
+    alternative lhs rhs = ST (\inp ->
                               case (app lhs inp) of
                                 [] -> app rhs inp
                                 res -> res
-                         )
+                           )
 ```
 
-The important thing to note is that we can write this recursive definition of `manyST` because Haskell lazily evaluates the full ST chain. Imagine what would happen if it eagerly tried to evaluate the whole chain:
+The important thing to note is that we can write this recursive definition of `many` because Haskell lazily evaluates the full ST chain. Imagine what would happen if it eagerly tried to evaluate the whole chain:
 
 ```haskell
-manyST st = alternative (pure (:) <*> st <*> manyST st) (pure [])
-manyST st = alternative (pure (:) <*> st <*> (alternative (pure (:) <*> st <*> manyST st) (pure []))) (pure [])
-manyST st = alternative (pure (:) <*> st <*> (alternative (pure (:) <*> st <*> (alternative (pure (:) <*> st <*> manyST st) (pure []))) (pure []))) (pure [])
+many st = alternative (pure (:) <*> st <*> many st) (pure [])
+many st = alternative (pure (:) <*> st <*> (alternative (pure (:) <*> st <*> many st) (pure []))) (pure [])
+many st = alternative (pure (:) <*> st <*> (alternative (pure (:) <*> st <*> (alternative (pure (:) <*> st <*> many st) (pure []))) (pure []))) (pure [])
 -- ... infinitely!!!
 ```
 
-It would recurse infinitely. Instead the recursive `manyST st` expression is deferred for evaluation, till the applicative operator catches a `[]` emitted by an ST which encounters `0` in its input state, and thus emits `[]` (no output value, no output state).
-To illustrate more concretely, assume that at any stage in the recursion, the input state to `alternative` is `5`. Then, the following steps happen in one invocation of `manyST`:
+It would recurse infinitely. Instead the recursive `many st` expression is deferred for evaluation, till the applicative operator catches a `[]` emitted by an ST which encounters `0` in its input state, and thus emits `[]` (no output value, no output state).
+To illustrate more concretely, assume that at any stage in the recursion, the input state to `alternative` is `5`. Then, the following steps happen in one invocation of `many`:
 
 ```text
-                                      ┌───────────── 2) "st" returns [(5, 4)] 
-                                      │   ┌───────── 3) "<*>" sees [(5, 4)], evaluates "manyST st"
-                                      ▼   ▼
-manyST st = alternative (pure (:) <*> st <*> manyST st) (pure [])
-                                      ▲        ▲ 
-                  1) "st" gets 5 ─────┘        └──── 4) "manyST st" is evaluated and expanded
+                                    ┌───────────── 2) "st" returns [(5, 4)] 
+                                    │   ┌───────── 3) "<*>" sees [(5, 4)], evaluates "many st"
+                                    ▼   ▼
+many st = alternative (pure (:) <*> st <*> many st) (pure [])
+                                    ▲        ▲ 
+                1) "st" gets 5 ─────┘        └──── 4) "many st" is evaluated and expanded
 ```
 {: .diagram}
 
 OK? Alternatively, if the input state to `alternative` is `0`, the following sequence of events happens:
 
 ```text
-                                      ┌───────────── 2) "st" returns [] 
-                                      │   ┌───────── 3) "<*>" sees [], returns []
-                                      ▼   ▼
-manyST st = alternative (pure (:) <*> st <*> manyST st) (pure [])
-                                      ▲        ▲         ▲
-                  1) "st" gets 0 ─────┘        │         └──── 5) "alternative" sees [], runs "pure []", returns [([], 0)]
-                                               └──── 4) "manyST st" is never evaluated
+                                    ┌───────────── 2) "st" returns [] 
+                                    │   ┌───────── 3) "<*>" sees [], returns []
+                                    ▼   ▼
+many st = alternative (pure (:) <*> st <*> many st) (pure [])
+                                    ▲        ▲       ▲
+                1) "st" gets 0 ─────┘        │       └──── 5) "alternative" sees [], runs "pure []", returns [([], 0)]
+                                             └──── 4) "many st" is never evaluated
 ```
 {: .diagram}
 
@@ -498,7 +531,7 @@ You can find a much more comprehensive diagram and rigorous discussion in the [T
 
 ## Conclusion
 
-We started with a recursive applicative, `manyST`, which only works because Haskell evaluates lazily: the recursive call sits in the wiring unexpanded, and is only opened up when an upstream state transformer actually produces a value for it. When the state runs out, `alternative` falls back to `pure []`, and the whole chain unwinds into a list.
+We started with a recursive applicative, `many`, which only works because Haskell evaluates lazily: the recursive call sits in the wiring unexpanded, and is only opened up when an upstream state transformer actually produces a value for it. When the state runs out, `alternative` falls back to `pure []`, and the whole chain unwinds into a list.
 
 We then built boxes designed to break. `Circle` showed that whether something is an applicative depends on the `pure` and `<*>` you pick, not just on the type. `Box` showed why a monad needs a value inside the box: `>>=` has to hand something to the next function so that it can decide what the next box is, and `Maybe` short-circuits on `Nothing` for exactly that reason.
 
